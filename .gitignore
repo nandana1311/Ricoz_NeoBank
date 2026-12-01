@@ -1,0 +1,33 @@
+# Dependencies
+**/node_modules/
+**/.pnp
+**/.pnp.*
+
+# Environment files and secrets
+**/.env
+**/.env.*
+!**/.env.example
+**/credentials.json
+**/credentials.*
+**/*service-account*.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Framework, build, and test output
+**/.next/
+**/out/
+**/build/
+**/dist/
+**/coverage/
+**/*.tsbuildinfo
+
+# Temporary files and logs
+*.log
+*.tmp
+*.temp
+*.swp
+*~
+.DS_Store
+Thumbs.db

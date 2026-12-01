@@ -1,0 +1,143 @@
+const WORKSPACE_ROLES = Object.freeze({
+  BROKERAGE_OWNER: 'brokerage_owner',
+  BROKERAGE_ADMIN: 'brokerage_admin',
+  TEAM_MANAGER: 'team_manager',
+  AGENT: 'agent',
+  FINANCE_OPERATIONS: 'finance_operations',
+  READ_ONLY_REVIEWER: 'read_only_reviewer',
+});
+
+const PLATFORM_ROLES = Object.freeze({
+  ADMINISTRATOR: 'platform_administrator',
+});
+
+const PERMISSIONS = Object.freeze({
+  WORKSPACE_VIEW: 'workspace.view',
+  WORKSPACE_MANAGE_SETTINGS: 'workspace.manage_settings',
+  WORKSPACE_TRANSFER_OWNERSHIP: 'workspace.transfer_ownership',
+  MEMBERS_VIEW: 'members.view',
+  MEMBERS_MANAGE: 'members.manage',
+  MEMBERS_MANAGE_ROLES: 'members.manage_roles',
+  AGENTS_VIEW: 'agents.view',
+  AGENTS_MANAGE: 'agents.manage',
+  DEALS_VIEW: 'deals.view',
+  DEALS_CREATE: 'deals.create',
+  DEALS_UPDATE: 'deals.update',
+  DEALS_ARCHIVE: 'deals.archive',
+  COMMISSIONS_VIEW: 'commissions.view',
+  COMMISSIONS_MANAGE: 'commissions.manage',
+  COMMISSIONS_APPROVE: 'commissions.approve',
+  PAYMENTS_VIEW: 'payments.view',
+  PAYMENTS_MANAGE: 'payments.manage',
+  PAYMENTS_CORRECT: 'payments.correct',
+  EXPENSES_VIEW: 'expenses.view',
+  EXPENSES_CREATE: 'expenses.create',
+  EXPENSES_MANAGE: 'expenses.manage',
+  EXPENSES_APPROVE: 'expenses.approve',
+  DOCUMENTS_VIEW: 'documents.view',
+  DOCUMENTS_UPLOAD: 'documents.upload',
+  DOCUMENTS_MANAGE: 'documents.manage',
+  REPORTS_VIEW: 'reports.view',
+  REPORTS_EXPORT: 'reports.export',
+});
+
+const ALL_WORKSPACE_PERMISSIONS = Object.freeze(
+  Object.values(PERMISSIONS),
+);
+const READ_WORKSPACE_PERMISSIONS = Object.freeze([
+  PERMISSIONS.WORKSPACE_VIEW,
+  PERMISSIONS.MEMBERS_VIEW,
+  PERMISSIONS.AGENTS_VIEW,
+  PERMISSIONS.DEALS_VIEW,
+  PERMISSIONS.COMMISSIONS_VIEW,
+  PERMISSIONS.PAYMENTS_VIEW,
+  PERMISSIONS.EXPENSES_VIEW,
+  PERMISSIONS.DOCUMENTS_VIEW,
+  PERMISSIONS.REPORTS_VIEW,
+]);
+
+const ROLE_PERMISSIONS = Object.freeze({
+  [WORKSPACE_ROLES.BROKERAGE_OWNER]: ALL_WORKSPACE_PERMISSIONS,
+  [WORKSPACE_ROLES.BROKERAGE_ADMIN]: Object.freeze(
+    ALL_WORKSPACE_PERMISSIONS.filter(
+      (permission) =>
+        permission !== PERMISSIONS.WORKSPACE_TRANSFER_OWNERSHIP,
+    ),
+  ),
+  [WORKSPACE_ROLES.TEAM_MANAGER]: Object.freeze([
+    PERMISSIONS.WORKSPACE_VIEW,
+    PERMISSIONS.MEMBERS_VIEW,
+    PERMISSIONS.AGENTS_VIEW,
+    PERMISSIONS.AGENTS_MANAGE,
+    PERMISSIONS.DEALS_VIEW,
+    PERMISSIONS.DEALS_CREATE,
+    PERMISSIONS.DEALS_UPDATE,
+    PERMISSIONS.COMMISSIONS_VIEW,
+    PERMISSIONS.PAYMENTS_VIEW,
+    PERMISSIONS.EXPENSES_VIEW,
+    PERMISSIONS.DOCUMENTS_VIEW,
+    PERMISSIONS.REPORTS_VIEW,
+  ]),
+  [WORKSPACE_ROLES.AGENT]: Object.freeze([
+    PERMISSIONS.WORKSPACE_VIEW,
+    PERMISSIONS.DEALS_VIEW,
+    PERMISSIONS.DEALS_CREATE,
+    PERMISSIONS.DEALS_UPDATE,
+    PERMISSIONS.COMMISSIONS_VIEW,
+    PERMISSIONS.PAYMENTS_VIEW,
+    PERMISSIONS.EXPENSES_VIEW,
+    PERMISSIONS.EXPENSES_CREATE,
+    PERMISSIONS.DOCUMENTS_VIEW,
+    PERMISSIONS.DOCUMENTS_UPLOAD,
+    PERMISSIONS.REPORTS_VIEW,
+  ]),
+  [WORKSPACE_ROLES.FINANCE_OPERATIONS]: Object.freeze([
+    PERMISSIONS.WORKSPACE_VIEW,
+    PERMISSIONS.MEMBERS_VIEW,
+    PERMISSIONS.DEALS_VIEW,
+    PERMISSIONS.COMMISSIONS_VIEW,
+    PERMISSIONS.COMMISSIONS_MANAGE,
+    PERMISSIONS.PAYMENTS_VIEW,
+    PERMISSIONS.PAYMENTS_MANAGE,
+    PERMISSIONS.PAYMENTS_CORRECT,
+    PERMISSIONS.EXPENSES_VIEW,
+    PERMISSIONS.EXPENSES_CREATE,
+    PERMISSIONS.EXPENSES_MANAGE,
+    PERMISSIONS.EXPENSES_APPROVE,
+    PERMISSIONS.DOCUMENTS_VIEW,
+    PERMISSIONS.DOCUMENTS_UPLOAD,
+    PERMISSIONS.DOCUMENTS_MANAGE,
+    PERMISSIONS.REPORTS_VIEW,
+    PERMISSIONS.REPORTS_EXPORT,
+  ]),
+  [WORKSPACE_ROLES.READ_ONLY_REVIEWER]: READ_WORKSPACE_PERMISSIONS,
+});
+
+const KNOWN_PERMISSIONS = new Set(ALL_WORKSPACE_PERMISSIONS);
+
+function isWorkspaceRole(role) {
+  return Object.prototype.hasOwnProperty.call(ROLE_PERMISSIONS, role);
+}
+
+function isWorkspacePermission(permission) {
+  return KNOWN_PERMISSIONS.has(permission);
+}
+
+function hasWorkspacePermission(role, permission) {
+  return (
+    isWorkspaceRole(role) &&
+    isWorkspacePermission(permission) &&
+    ROLE_PERMISSIONS[role].includes(permission)
+  );
+}
+
+module.exports = {
+  ALL_WORKSPACE_PERMISSIONS,
+  PERMISSIONS,
+  PLATFORM_ROLES,
+  ROLE_PERMISSIONS,
+  WORKSPACE_ROLES,
+  hasWorkspacePermission,
+  isWorkspacePermission,
+  isWorkspaceRole,
+};
