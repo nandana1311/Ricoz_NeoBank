@@ -21,14 +21,23 @@ The current repository contains a meaningful technical foundation and an initial
 | Workspaces | Workspace create/list/details and active membership/tenant resolution | Partial; no invitation/member lifecycle |
 | Authorization | Central role permission defaults; narrow Agent deal mutation guard | Incomplete; role/scope decisions remain open and deal read scope is not settled |
 | Deals | Workspace-scoped create/list/detail/edit/status UI and API | Initial workflow present; requires broader acceptance/security testing |
-| Commissions | Versioned arrangements, validated splits and audit foundation | Backend foundation; no complete financial lifecycle UI |
-| Payments/reconciliation | Not exposed as working API/UI workflow | Not implemented |
-| Expenses/receipts | Not exposed as working API/UI workflow | Not implemented |
+| Commissions | Versioned arrangements, validated splits and audit foundation; backend routes and API contract exist | Backend foundation; no complete commission workflow UI |
+| Payment events | Backend model/service/routes support recording and listing receipts against confirmed commissions, workspace scoping, idempotency and transaction-wrapped writes; no payment UI; OpenAPI currently omits the mounted payment endpoints | Backend-only partial workflow; API contract/UI gap |
+| Expenses/receipts | No complete expense workflow or secure receipt/document lifecycle verified | Not implemented |
 | Documents | Secure upload/access lifecycle not implemented | Not implemented |
 | Tax records | PRD scope exists; no complete workflow | Not implemented |
 | Dashboards/reports/CSV | No complete business reporting workflow | Not implemented |
 | Platform administration | Separate admin area/API not implemented | Not implemented |
 | Operations/release | Provider choices, backups/restore, monitoring, support process, production verification remain open | Not ready |
+
+### Payment-event clarification
+
+The payment capability is further along than the earlier progress snapshot suggests. The current branch contains:
+- `PaymentEvent` model with immutable records, INR Decimal128 amounts, workspace/commission references, and a unique idempotency index;
+- a service that records receipts only against confirmed commission arrangements, checks outstanding amounts, supports idempotency and writes audit events inside a transaction;
+- workspace-scoped POST and GET payment routes with session, CSRF on mutation, membership/tenant context, and payment permissions.
+
+This is recordkeeping, not payment initiation, money custody, or payout processing. The route currently exposes payment recording and listing; the service's outstanding calculation is not exposed by the route. The OpenAPI file does not yet document the mounted payment routes, and the frontend has no payment workflow. Correction-event handling and a complete reconciliation UI are not established by this review.
 
 ## 2. Non-negotiable product quality requirements
 
@@ -66,8 +75,8 @@ The current repository contains a meaningful technical foundation and an initial
 
 - Agent/member management and approved record scope.
 - Deal lifecycle and history, with accepted field requirements and permissions.
-- Commission terms/splits and amendment history, with approved rounding/deduction rules.
-- Payment event recording and reconciliation (recordkeeping only; no money movement).
+- Commission terms/splits and amendment history, with approved rounding/deduction rules and usable frontend workflows.
+- Expose and document the existing payment-event API accurately; add outstanding-balance access only with tests; build payment history/recording UI as recordkeeping only.
 - Expense records, receipts and any approved review/reimbursement workflow.
 - Tax-related record organization without statutory calculation or filing.
 
@@ -122,6 +131,6 @@ Do not call the product pilot-ready until all of the following are evidenced:
 
 ## 6. Verification limits of this review
 
-This review inspected repository documentation, the OpenAPI contract, package manifests, the landing/workspace screen, login screen, user model, email-verification service and authentication router. It did not run the code, execute a browser session, connect to MongoDB, inspect deployed production configuration, or perform a penetration test. Existing test/build counts in `docs/PROJECT-PROGRESS.md` are historical repository-reported results, not rerun results from this review.
+This review inspected repository documentation, the OpenAPI contract, package manifests, the landing/workspace screen, login screen, user model, email-verification service, authentication router, tenant-context middleware, payment-event model/service/routes, and workspace route mounting. It did not run the code, execute a browser session, connect to MongoDB, inspect deployed production configuration, or perform a penetration test. Existing test/build counts in `docs/PROJECT-PROGRESS.md` are historical repository-reported results, not rerun results from this review.
 
 **No completion percentage is assigned.** A percentage would be misleading until PRD requirements are decomposed into current acceptance criteria and verified end-to-end.
