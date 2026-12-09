@@ -104,3 +104,32 @@ product UI must wait for the relevant confirmations.
 
 The prior implementation-state note is replaced by the current PRD status; no
 application code or configuration is changed by this planning document.
+
+
+## Product decision — account registration and onboarding — 2026-12-09
+
+**Decision:** Enable public self-registration for new Ricoz users, with verified-email access and explicit workspace onboarding. This is the selected MVP onboarding policy for implementation; it supersedes the previously open self-registration decision.
+
+### Registration and access rules
+
+1. A visitor may create an account using name, email address, and password.
+2. Email addresses must be normalized and unique. Passwords are stored only as secure password hashes.
+3. A newly registered account remains unverified and cannot create a session or access protected workspace data until the existing email-verification flow succeeds.
+4. After verification and sign-in, the user must complete workspace onboarding before reaching workspace features.
+5. The user may create a new independent-agent workspace or a brokerage workspace. The creator becomes the initial workspace owner, subject to the approved workspace-role policy.
+6. A user may join an existing brokerage only through a valid, single-use, expiring invitation. Registration alone never grants access to an existing workspace.
+7. All workspace membership and resource access remain server-authorized and tenant-scoped. No client-supplied workspace ID or role may grant access.
+8. Duplicate registration responses must not disclose whether an email address already has an account. Registration and verification endpoints must be rate-limited and audited without logging passwords or raw tokens.
+
+### Rationale and boundaries
+
+This supports both Independent Agent and Brokerage Owner personas without forcing every user into an existing brokerage. Invitation-only membership protects brokerage tenant boundaries while public registration reduces onboarding friction. It does not approve any cross-workspace sharing, platform-admin access, billing, or unconfirmed role permissions.
+
+### Implementation acceptance gates
+
+- Registration API creates an unverified user and a single-use, expiring verification token using the existing auth-token pattern.
+- Verification activates the account; unverified users cannot log in or obtain a session.
+- Registration UI links from Login and has validation, loading, success, duplicate-safe and error states.
+- Workspace onboarding offers create-workspace and accept-invitation paths; invitation acceptance must validate token, expiry, revocation, email binding and workspace membership.
+- Negative tests prove that an unverified account and a user without an active membership cannot access protected resources.
+- Email delivery provider/configuration must be explicit. Do not silently claim delivery or expose verification tokens in production responses.
