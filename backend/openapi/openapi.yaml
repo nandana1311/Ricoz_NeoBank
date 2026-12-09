@@ -8,11 +8,13 @@ info:
     backend. It does not claim that every representative route in Ricoz India
     Real Estate Financial Operating System PRD v2.0 is implemented.
 
-    Implemented domains are health, authentication, workspaces, deals, and
-    commission arrangements. PRD requirements for registration, forgot
-    password delivery, workspace settings and invitations, membership
-    management, payments, expenses, documents, reports, and platform
-    administration are not exposed as working API endpoints and are omitted.
+    Implemented domains are health, authentication, workspaces, deals,
+    commission arrangements, and backend-only payment-event recordkeeping.
+    PRD requirements for registration, forgot-password delivery, workspace
+    settings and invitations, membership management, expenses, documents,
+    reports, and platform administration are not exposed as working API
+    endpoints and are omitted. Payment-event endpoints are documented below;
+    there is no payment UI or money-movement capability.
 
     Workspace permission names and role mappings describe current engineering
     defaults only; they are not final product-owner-approved policy. Deal
@@ -41,7 +43,9 @@ tags:
   - name: Deals
     description: Workspace-scoped deal records and lifecycle changes.
   - name: Commissions
-    description: Workspace-scoped commission terms and immutable versions; not payment processing.
+    description: Workspace-scoped commission terms and immutable versions.
+  - name: Payments
+    description: Workspace-scoped records of receipts against confirmed commissions; no payment initiation or custody.
 paths:
   /api/health:
     get:
@@ -999,6 +1003,114 @@ paths:
           $ref: '#/components/responses/PayloadTooLarge'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /api/v1/workspaces/{workspaceId}/commissions/{commissionId}/payments:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: commissionId
+        in: path
+        required: true
+        description: Commission arrangement identifier.
+        schema:
+          $ref: '#/components/schemas/ObjectId'
+    post:
+      tags: [Payments]
+      operationId: recordPayment
+      x-required-workspace-permission: payments.manage
+      summary: Record a payment receipt against a confirmed commission
+      description: |
+        Records a receipt event only; this endpoint does not initiate, transfer,
+        hold, or custody money. The commission must be confirmed and the amount
+        must not exceed its outstanding balance. An optional idempotency key
+        makes retries safe. The write and audit event are transaction-wrapped.
+      security:
+        - SessionCookie: []
+          CsrfCookie: []
+          CsrfHeader: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentEventRequest'
+      responses:
+        '201':
+          description: Receipt event recorded (or idempotently returned).
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentResponse'
+        '400':
+          description: Invalid payment details or commission identifier.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: Workspace, CSRF, tenant-context, or payments.manage permission check failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          $ref: '#/components/responses/CommissionNotFound'
+        '409':
+          description: Commission is not confirmed, amount exceeds outstanding balance, idempotency key conflicts, or concurrent payment update requires retry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    get:
+      tags: [Payments]
+      operationId: listPayments
+      x-required-workspace-permission: payments.view
+      summary: List payment receipt events for a commission
+      description: Requires active workspace membership, tenant context, and payments.view. Returns immutable payment events in descending paidAt order.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Payment event page.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentListResponse'
+        '400':
+          description: Invalid commission identifier or pagination.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: Workspace membership, tenant context, or payments.view permission check failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          $ref: '#/components/responses/CommissionNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 components:
   securitySchemes:
     SessionCookie:
@@ -1344,6 +1456,12 @@ components:
         - COMMISSION_SPLIT_TOTAL_MISMATCH
         - COMMISSION_VERSION_CONFLICT
         - INVALID_COMMISSION_TRANSITION
+        - INVALID_PAYMENT_REQUEST
+        - COMMISSION_NOT_CONFIRMED
+        - PAYMENT_EXCEEDS_OUTSTANDING
+        - DUPLICATE_PAYMENT
+        - IDEMPOTENCY_KEY_CONFLICT
+        - CONCURRENT_PAYMENT_CONFLICT
       description: Stable machine-readable error identifiers currently emitted by registered endpoints.
     ErrorEnvelope:
       type: object
@@ -2224,6 +2342,109 @@ components:
                     $ref: '#/components/schemas/CommissionArrangement'
                 pagination:
                   $ref: '#/components/schemas/Pagination'
+    PaymentEvent:
+      type: object
+      additionalProperties: false
+      required: [id, workspaceId, arrangementId, amount, currency, paidAt, payerReference, paymentMethodLabel, transactionReference, documentId, eventType, correctionOfPaymentId, idempotencyKey, notes, createdBy, createdAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/ObjectId'
+        workspaceId:
+          $ref: '#/components/schemas/ObjectId'
+        arrangementId:
+          $ref: '#/components/schemas/ObjectId'
+        amount:
+          $ref: '#/components/schemas/Money'
+        currency:
+          type: string
+          const: INR
+        paidAt:
+          type: string
+          format: date-time
+        payerReference:
+          type: [string, 'null']
+          maxLength: 160
+        paymentMethodLabel:
+          type: [string, 'null']
+          maxLength: 80
+        transactionReference:
+          type: [string, 'null']
+          maxLength: 120
+        documentId:
+          $ref: '#/components/schemas/NullableObjectId'
+        eventType:
+          type: string
+          enum: [receipt, correction]
+        correctionOfPaymentId:
+          $ref: '#/components/schemas/NullableObjectId'
+        idempotencyKey:
+          type: [string, 'null']
+          maxLength: 128
+        notes:
+          type: [string, 'null']
+          maxLength: 1000
+        createdBy:
+          $ref: '#/components/schemas/ObjectId'
+        createdAt:
+          type: string
+          format: date-time
+    PaymentEventRequest:
+      type: object
+      additionalProperties: false
+      required: [amount, paidAt]
+      properties:
+        amount:
+          $ref: '#/components/schemas/MoneyInput'
+        paidAt:
+          type: string
+          format: date-time
+        payerReference:
+          type: [string, 'null']
+          maxLength: 160
+        paymentMethodLabel:
+          type: [string, 'null']
+          maxLength: 80
+        transactionReference:
+          type: [string, 'null']
+          maxLength: 120
+        documentId:
+          $ref: '#/components/schemas/NullableObjectId'
+        notes:
+          type: [string, 'null']
+          maxLength: 1000
+        idempotencyKey:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 128
+      description: Records an externally received payment; Ricoz does not initiate or custody funds. Unknown properties are rejected.
+    PaymentResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [payment]
+              properties:
+                payment:
+                  $ref: '#/components/schemas/PaymentEvent'
+    PaymentListResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [payments, pagination]
+              properties:
+                payments:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/PaymentEvent'
+                pagination:
+                  $ref: '#/components/schemas/Pagination'
     CommissionVersionsResponse:
       allOf:
         - $ref: '#/components/schemas/SuccessEnvelope'
@@ -2242,16 +2463,17 @@ components:
                   $ref: '#/components/schemas/Pagination'
 x-prd-v2-implementation-status:
   documented: true
-  implemented-domains: [health, authentication, workspaces, deals, commissions]
+  implemented-domains: [health, authentication, workspaces, deals, commissions, payment-event-recording]
   not-implemented-representative-domains:
     - registration
     - forgot-password-delivery
     - workspace-settings
     - invitations
     - membership-management
-    - payments
+    - payment-event-frontend-workflow
+    - payment-corrections
     - expenses
     - documents
     - reports
     - platform-administration
-  note: These PRD domains are intentionally not listed as API paths because the current backend does not register them.
+  note: Payment-event recording and listing are backend-only API capabilities; this does not imply money movement, payout processing, or a completed user workflow.
