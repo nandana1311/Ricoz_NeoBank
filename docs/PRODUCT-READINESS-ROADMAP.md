@@ -22,7 +22,7 @@ The current repository contains a meaningful technical foundation and an initial
 | Authorization | Central role permission defaults; narrow Agent deal mutation guard | Incomplete; role/scope decisions remain open and deal read scope is not settled |
 | Deals | Workspace-scoped create/list/detail/edit/status UI and API | Initial workflow present; requires broader acceptance/security testing |
 | Commissions | Versioned arrangements, validated splits and audit foundation; backend routes and API contract exist | Backend foundation; no complete commission workflow UI |
-| Payment events | Backend model/service/routes support recording and listing receipts against confirmed commissions, workspace scoping, idempotency and transaction-wrapped writes; no payment UI; OpenAPI currently omits the mounted payment endpoints | Backend-only partial workflow; API contract/UI gap |
+| Payment events | Backend model/service/routes support recording and listing receipts against confirmed commissions, workspace scoping, idempotency and transaction-wrapped writes; OpenAPI contract has now been added on this feature branch; no payment UI | Backend-only partial workflow; frontend remains missing |
 | Expenses/receipts | No complete expense workflow or secure receipt/document lifecycle verified | Not implemented |
 | Documents | Secure upload/access lifecycle not implemented | Not implemented |
 | Tax records | PRD scope exists; no complete workflow | Not implemented |
@@ -37,7 +37,7 @@ The payment capability is further along than the earlier progress snapshot sugge
 - a service that records receipts only against confirmed commission arrangements, checks outstanding amounts, supports idempotency and writes audit events inside a transaction;
 - workspace-scoped POST and GET payment routes with session, CSRF on mutation, membership/tenant context, and payment permissions.
 
-This is recordkeeping, not payment initiation, money custody, or payout processing. The route currently exposes payment recording and listing; the service's outstanding calculation is not exposed by the route. The OpenAPI file does not yet document the mounted payment routes, and the frontend has no payment workflow. Correction-event handling and a complete reconciliation UI are not established by this review.
+This is recordkeeping, not payment initiation, money custody, or payout processing. The route currently exposes payment recording and listing; the service's outstanding calculation is not exposed by the route. The OpenAPI contract has now been updated on this feature branch to describe the mounted payment routes, including request/response shapes and permission requirements. The frontend has no payment workflow. Correction-event handling and a complete reconciliation UI are not established by this review.
 
 ## 2. Non-negotiable product quality requirements
 
@@ -76,7 +76,7 @@ This is recordkeeping, not payment initiation, money custody, or payout processi
 - Agent/member management and approved record scope.
 - Deal lifecycle and history, with accepted field requirements and permissions.
 - Commission terms/splits and amendment history, with approved rounding/deduction rules and usable frontend workflows.
-- Expose and document the existing payment-event API accurately; add outstanding-balance access only with tests; build payment history/recording UI as recordkeeping only.
+- Add and verify the payment-event API contract (documented on this branch); add outstanding-balance access only with tests; build payment history/recording UI as recordkeeping only.
 - Expense records, receipts and any approved review/reimbursement workflow.
 - Tax-related record organization without statutory calculation or filing.
 
@@ -131,6 +131,6 @@ Do not call the product pilot-ready until all of the following are evidenced:
 
 ## 6. Verification limits of this review
 
-This review inspected repository documentation, the OpenAPI contract, package manifests, the landing/workspace screen, login screen, user model, email-verification service, authentication router, tenant-context middleware, payment-event model/service/routes, and workspace route mounting. It did not run the code, execute a browser session, connect to MongoDB, inspect deployed production configuration, or perform a penetration test. Existing test/build counts in `docs/PROJECT-PROGRESS.md` are historical repository-reported results, not rerun results from this review.
+This review inspected repository documentation, the OpenAPI contract, package manifests, the landing/workspace screen, login screen, user model, email-verification service, authentication router, tenant-context middleware, payment-event model/service/routes, and workspace route mounting. The payment API contract was updated in this branch to match the existing route/service implementation. The updated YAML was not validated by a parser and the code/test suites were not run in this environment. No browser session, MongoDB connection, production configuration inspection, or penetration test was performed. Existing test/build counts in `docs/PROJECT-PROGRESS.md` are historical repository-reported results, not rerun results from this review.
 
 **No completion percentage is assigned.** A percentage would be misleading until PRD requirements are decomposed into current acceptance criteria and verified end-to-end.
