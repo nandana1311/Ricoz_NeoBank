@@ -151,9 +151,7 @@ export default function LoginPage() {
             </form>
 
             <p className="auth-card-footnote">
-              Registration and password recovery are not available in this
-              foundation yet. Contact your workspace administrator if you need
-              account access.
+              New to Ricoz? <Link href="/register">Create an account</Link>
             </p>
           </>
         )}
