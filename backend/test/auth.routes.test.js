@@ -738,7 +738,7 @@ test('does not weaken secure cookies for a public HTTPS origin in development mo
     assert.match(cookies[0], /^__Host-ricoz_session=/);
     assert.match(cookies[0], /HttpOnly/);
     assert.match(cookies[0], /Secure/);
-    assert.match(cookies[0], /SameSite=Lax/);
+    assert.match(cookies[0], /SameSite=None/);
     assert.match(cookies[0], /Path=\//);
     assert.doesNotMatch(cookies[0], /Domain=/);
     assert.match(cookies[1], /^__Host-ricoz_csrf=/);
@@ -773,7 +773,7 @@ test('clears production cookies using the same secure host-only attributes', asy
       assert.match(cookies[0], /^__Host-ricoz_session=;/);
       assert.match(cookies[0], /HttpOnly/);
       assert.match(cookies[0], /Secure/);
-      assert.match(cookies[0], /SameSite=Lax/);
+      assert.match(cookies[0], /SameSite=None/);
       assert.match(cookies[0], /Path=\//);
       assert.match(cookies[0], /Max-Age=0/);
       assert.doesNotMatch(cookies[0], /Domain=/);

@@ -63,6 +63,38 @@ the frontend and backend, at their respective ports, and configure the
 backend origin accordingly. Production must follow the backend's HTTPS,
 same-site cookie and exact-origin requirements.
 
+## Deals
+
+The authenticated navigation links to `/deals`. The page loads deals only for
+the selected workspace and uses the existing credentialed API client, so
+unsafe create, edit, and status requests retain the backend CSRF behavior.
+Workspace IDs are sent only as route identifiers; backend membership and
+permission checks remain authoritative.
+
+The UI uses the existing endpoints:
+
+- `POST /api/v1/workspaces/:workspaceId/deals`
+- `GET /api/v1/workspaces/:workspaceId/deals` with `page`, `limit`, `status`,
+  and `q` query parameters
+- `GET` and `PATCH /api/v1/workspaces/:workspaceId/deals/:dealId`
+- `PATCH /api/v1/workspaces/:workspaceId/deals/:dealId/status`
+
+The API adapter validates the backend `{ data, meta, error }` envelope and
+expects deal responses under `data.deal`, or list responses under
+`data.deals` and `data.pagination`. It rejects a deal response whose
+`workspaceId` does not match the selected workspace. The list exposes
+search/status filters, pagination, retryable loading errors, empty states,
+details, editable fields, and backend-defined status transitions. Successful
+mutations reload the affected data. Switching workspaces remounts the page,
+clears the previous list, and ignores stale request results.
+
+Deal creation and editing use the backend fields supported by this UI:
+`dealCode`, `title`, `propertyReference`, `propertyAddress`,
+`transactionType`, `clientName`, `expectedCloseDate`, `source`, and `notes`.
+Agent assignment is not offered because no existing agent-selection API was
+found; no fake or guessed agent data is used. Status and workspace access
+remain enforced by the backend.
+
 ## Local authentication integration verification — 2026-12-01
 
 The documented local API origin (`http://localhost:5000`) and frontend origin
@@ -110,6 +142,7 @@ npm run build
 ```
 
 Tests use Node's built-in test runner and need no extra testing package.
-The workspace API and state tests are in
-`test/workspace-api.test.mjs`; the workspace provider, selected workspace,
-and active membership remain in React memory only.
+Workspace tests are in `test/workspace-api.test.mjs` and
+`test/workspace-state.test.mjs`; deal API contract and state tests are in
+`test/deal-api.test.mjs` and `test/deal-state.test.mjs`. The workspace provider,
+selected workspace, and active membership remain in React memory only.

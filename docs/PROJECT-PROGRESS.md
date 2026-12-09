@@ -1,7 +1,7 @@
 # Ricoz Idea 33 — Project Progress
 
 **Project:** Ricoz Idea 33 – Neobank for Real Estate Agents & Brokers  
-**Status snapshot:** 1 December 2026  
+**Status snapshot:** 2 December 2026
 **Source of truth:** The supplied Ricoz PRD v2.0 and the existing project
 documents. This tracker records implementation evidence separately from
 product scope and proposals.
@@ -12,8 +12,12 @@ product scope and proposals.
   response/error/request-ID infrastructure, authentication models/services,
   audit foundation, Workspace and Membership models, transactional workspace
   service, active-membership tenant resolution, centralized role permissions,
-  authentication rate-limit persistence, and authenticated workspace
-  create/list/details endpoints.
+  authentication rate-limit persistence, authenticated workspace
+  create/list/details endpoints, and workspace-scoped deal management
+  endpoints with tenant-scoped service operations and audit events. The
+  commission-record foundation now supports workspace-scoped, versioned
+  arrangements linked to deals, validated splits, audit events, and
+  transaction-wrapped writes. It does not initiate payments or payouts.
 - Implemented authentication routes now include login, logout, `/me`, email
   verification, and password reset. Registration and forgot-password/email
   delivery remain unimplemented; this is not a complete onboarding flow.
@@ -23,15 +27,28 @@ product scope and proposals.
   Defaults and deployment requirements are recorded in
   [authentication-decisions.md](./authentication-decisions.md); these are
   engineering choices and not project-lead approvals.
-- Latest full backend suite: 123 passed, 0 failed. The latest workspace API
-  and service focused run passed 24 tests; `node --check` passed for all 7
-  JavaScript files changed in that task. Tests use model/service doubles where
-  applicable; no MongoDB connection or production behavior is claimed.
+- Latest full backend suite: 161 passed, 0 failed; latest commission-focused
+  money, service, and route tests passed 20. All 9 commission-task JavaScript
+  files passed `node --check`, and `git diff --check` passed. The earlier
+  deal-service and deal-route focused run passed 21 tests. Tests use
+  model/service doubles where applicable; no MongoDB connection or production
+  behavior is claimed.
 - The six workspace-role permission defaults are an engineering proposal, not
   project-lead approval. Platform Administrator is separate from workspace
   Membership roles. Workspace create/list/details routes are implemented;
   membership changes/invitations, record/team scopes, and platform-admin
   authorization remain pending.
+- A security follow-up now prevents Agents from mutating deals assigned to a
+  different member and from assigning/reassigning a deal to another member.
+  This is a narrow guard, not an approved own/team/workspace policy; unassigned
+  deals retain prior mutation behavior. Deal list/details reads remain
+  workspace-scoped only and are blocked on the product-owner scope decision.
+- Commission assumptions remain proposals, not project-lead approvals:
+  INR-only with exact paise precision, one arrangement per deal, any active
+  workspace member may be named as a beneficiary, and inexact percentage
+  results are rejected rather than rounded. Real MongoDB transactions and
+  unique-index enforcement remain unverified; deployment needs replica-set or
+  sharded-cluster transaction support and verified indexes.
 - A security-review follow-up added fail-closed handling and focused coverage
   for malformed stored expiry values. Real MongoDB concurrency remains
   unverified; the backend README now records an integration-test plan and the
@@ -40,14 +57,19 @@ product scope and proposals.
   current-user lookup, and logout through the existing auth endpoints. Session
   state lives only in React memory; the server-managed HttpOnly cookie remains
   the authentication credential. Workspace setup, default selection, and
-  server-validated switching are now implemented in the frontend. Registration,
-  recovery, and MVP business workflows remain unimplemented.
-- Latest frontend verification: 22 tests passed, 0 failed; ESLint passed;
+  server-validated switching are implemented. The Deals frontend MVP now
+  provides workspace-scoped deal listing, creation, details, editing and
+  status changes. Registration, recovery, invitations, and other MVP business
+  workflows remain unimplemented.
+- Latest frontend verification: **29 tests passed, 0 failed**; ESLint passed;
   `npx tsc --noEmit` passed; `npm run build` passed with Next.js 16.4.6 and
-  Turbopack, prerendering `/`, `/login`, and `/_not-found`. The build emitted a
-  non-blocking warning that a parent `package-lock.json` was outside the
-  repository and ignored. Earlier auth UI checks are documented in the
-  corresponding historical entries.
+  Turbopack, prerendering `/`, `/deals`, `/login`, and `/_not-found`. The build
+  emitted a non-blocking warning that a parent `package-lock.json` was outside
+  the repository and ignored. Earlier auth and workspace UI test counts are
+  preserved in their historical entries.
+- A local HTTP smoke check subsequently returned **200** for
+  `GET http://localhost:3000/deals`; the Next.js server was stopped and port
+  3000 was verified free afterward.
 - The frontend sends cookie credentials, reads the backend's readable CSRF
   cookie for unsafe requests, and parses the `/api/v1` response envelope. It
   does not store passwords/session secrets in browser storage or implement
@@ -61,9 +83,12 @@ product scope and proposals.
 - The packaged backend server was not started: it loads `.env`, connects to
   `MONGODB_URI`, and creates indexes. Its database target could not be verified
   without accessing the prohibited file. No production service was contacted.
-- The repository remains on `master`, with no commits and no configured
-  remote. Project files remain untracked; nothing is recorded as committed or
-  pushed.
+- Git history includes the verified initial commit
+  `51caeb1ddefe563646a5a3782423506a661d481e`, pushed to the configured
+  `origin` remote (`Ricoz_NeoBank`). The current `master` branch tracks
+  `origin/master` with no ahead/behind indication. The deal task changes are
+  local, uncommitted, and not pushed; see the latest task entry for final
+  worktree status.
 - Product and technical decisions remain open as recorded in
   [phase-0-product-confirmation.md](./phase-0-product-confirmation.md) and
   [authentication-decisions.md](./authentication-decisions.md). Chosen
@@ -72,6 +97,178 @@ product scope and proposals.
 - No completion percentage is claimed. The PRD analysis contains a planning
   proxy for its audited snapshot; that proxy is not refreshed or represented
   as current progress here.
+
+## Latest Task Details — Agent Deal Mutation Scope Guard — 2026-12-02
+
+**Status:** Added a narrow, service-level guard against Agents mutating deals
+explicitly assigned to another workspace member. The guard does not define or
+approve a role-to-own/team/workspace mapping.
+
+- **Mutation behavior:** Agent deal update and status-change lookups and atomic
+  writes include a predicate limited to deals assigned to that Agent or
+  unassigned deals. Attempts to update another member's assigned deal return
+  the existing non-disclosing `DEAL_NOT_FOUND` response. Agents cannot create
+  a deal assigned to another member, reassign their deal to another member, or
+  clear an existing assignment through the update endpoint. Existing
+  workspace-level behavior for non-Agent roles was not changed. The route
+  permission continues to deny Agent archiving.
+- **Important limitation:** Unassigned deals remain mutable by Agents to
+  preserve the existing workflow; this is not product-approved record scope.
+  `GET /api/v1/workspaces/:workspaceId/deals` and
+  `GET /api/v1/workspaces/:workspaceId/deals/:dealId` still use workspace-only
+  record filters. An Agent with `deals.view` can therefore read deals assigned
+  to other members. Read/list scope, treatment of unassigned records, and any
+  team or financial-data scope remain blocked pending an approved
+  own/team/workspace policy. No read-scope rule was invented or implemented.
+- **Files changed by this task:** `backend/src/services/deal.service.js`,
+  `backend/test/deal.service.test.js`, `docs/authentication-decisions.md`,
+  and `docs/PROJECT-PROGRESS.md`. The service and test files were already
+  present as untracked workspace work; they were preserved and edited in
+  place. No commission behavior was changed.
+- **Verification:** Focused deal service and route tests passed (**21 tests,
+  0 failures**); full backend suite passed (**161 tests, 0 failures**);
+  `git diff --check` passed. Tests use doubles and do not verify live MongoDB
+  concurrency or deployed authorization behavior.
+- **Git:** Existing uncommitted work was preserved. Nothing was staged,
+  committed, or pushed.
+
+## Latest Task Details — Deals Frontend MVP — 2026-12-01
+
+**Status:** Implemented the authenticated Deals page using the existing
+Next.js App Router, authentication and workspace providers, API client, and
+the backend deal contract. No backend code, endpoint, or authorization rule
+was changed.
+
+- **API integration:** Added a deal API adapter for
+  `POST /api/v1/workspaces/:workspaceId/deals`,
+  `GET /api/v1/workspaces/:workspaceId/deals`,
+  `GET`/`PATCH /api/v1/workspaces/:workspaceId/deals/:dealId`, and
+  `PATCH /api/v1/workspaces/:workspaceId/deals/:dealId/status`. It sends the
+  backend's `page`, `limit`, `status`, and `q` list query parameters, validates
+  the `{ data, meta, error }` response envelope and expected deal/pagination
+  shapes, and rejects deal records whose returned `workspaceId` differs from
+  the selected workspace. Requests use the existing credentialed API client
+  and its CSRF behavior.
+- **UI and state:** Added authenticated navigation to `/deals` and a responsive
+  deals screen with list, search, status filter, pagination, details, create
+  and permitted-field edit forms, status transitions, validation and API
+  errors, loading/empty/retry states, and post-mutation refresh. Status choices
+  follow the backend lifecycle; archive is hidden when the current workspace
+  role lacks the existing archive permission. Workspace switching remounts
+  the screen, clears prior workspace data, and request identifiers/reducer
+  guards discard stale results.
+- **Fields and assumptions:** The UI uses `dealCode`, `title`,
+  `propertyReference`, `propertyAddress`, `transactionType`, `clientName`,
+  `expectedCloseDate`, `source`, and `notes`. Agent assignment is intentionally
+  omitted because the frontend has no existing API to load and select eligible
+  workspace agents; it does not accept invented agent choices or identifiers.
+  Backend authorization remains the final authority. No product-lead approval
+  is implied by these UI choices.
+- **Exact files created:** `frontend/app/deals/page.tsx`,
+  `frontend/components/app-navigation.tsx`,
+  `frontend/components/deals-page.tsx`, `frontend/lib/deal-api.mjs`,
+  `frontend/lib/deal-api.d.mts`, `frontend/lib/deal-lifecycle.mjs`,
+  `frontend/lib/deal-lifecycle.d.mts`, `frontend/lib/deal-state.mjs`,
+  `frontend/lib/deal-state.d.mts`, `frontend/test/deal-api.test.mjs`, and
+  `frontend/test/deal-state.test.mjs`.
+- **Exact files modified:** `frontend/components/app-shell.tsx`,
+  `frontend/app/globals.css`, `frontend/README.md`, and this progress
+  document.
+- **Verification:** From `frontend/`, `npm test` — **29 passed, 0 failed**;
+  `npm run lint` — passed; `npx tsc --noEmit` — passed; `npm run build` —
+  passed. The build used Next.js 16.4.6/Turbopack and prerendered `/`,
+  `/deals`, `/login`, and `/_not-found`. It emitted a non-blocking warning
+  about a parent `package-lock.json` outside the repository. A standalone
+  runtime-validation plan also ran `npm test` (exit 0) and probed
+  `GET http://localhost:3000/deals` (HTTP 200). The runtime tool did not parse
+  the Node test output into counts (`framework=unknown`, `parse-failed`); the
+  direct test run above confirms **29 passed, 0 failed**. The runtime-started
+  Next server was stopped using its identified process IDs, and a follow-up
+  check confirmed no listener on port 3000. No project dependency was added.
+- **Local-only validation files:** Created
+  `frontend/.tsupgrader/runtime-validation/eval-plan.json` and added that
+  directory to `.git/info/exclude`; `git check-ignore` confirmed the plan is
+  ignored. These validation artifacts are not project-tracked changes.
+- **Limitations:** Tests use mocked API responses; no browser-based
+  authenticated flow, live backend, MongoDB, or production service was
+  exercised. The UI does not provide agent assignment, commissions, payouts,
+  payment processing, or other business modules. Existing backend deal
+  transaction and MongoDB behavior remain mock-tested only as recorded in the
+  backend task entry. No `.env` file was opened, printed, or queried directly;
+  Next.js may implicitly load environment files during a build, and that
+  behavior was not independently inspected. The current branch remains
+  `master` tracking `origin/master`; these frontend changes and the preceding
+  backend Deals foundation are uncommitted, and no commit or push was made.
+
+## Latest Task Details — Deals Module Backend Foundation — 2026-12-01
+
+**Status:** Implemented the first workspace-scoped business resource: deal
+model, service operations, status transitions, and authenticated API routes.
+All deal reads and writes derive `workspaceId` from a tenant context created
+after active membership validation. No frontend or authentication behavior
+was changed.
+
+- **Model and validation:** Added a Mongoose Deal model with workspace
+  ownership, required normalized per-workspace `dealCode`, required title,
+  optional property reference/address, transaction type, client name,
+  assigned agent, expected close date, source and notes, status history,
+  close/archive metadata, actor IDs, timestamps, strict schema validation,
+  and workspace-first query indexes. Duplicate deal codes are prevented by a
+  unique `{ workspaceId, dealCode }` index and translated to a safe conflict.
+  Assigned agents are accepted only when they have active membership in that
+  workspace.
+- **Service and API:** Added create, list, get, update, and status-change
+  operations. Every query is workspace-scoped; request bodies cannot provide
+  a workspace ID, and updates cannot change the workspace or deal code.
+  Listing supports status/search filters and stable pagination (page 1,
+  limit 20 by default; limit maximum 100; maximum offset 10,000). Creates,
+  updates, and status transitions record audit events within the same
+  transaction. Audit snapshots omit client names, property addresses, and
+  notes. Invalid IDs and missing/cross-workspace records return
+  distinct safe errors. Endpoints are `POST`/`GET
+  /api/v1/workspaces/:workspaceId/deals`,
+  `GET`/`PATCH /api/v1/workspaces/:workspaceId/deals/:dealId`, and
+  `PATCH /api/v1/workspaces/:workspaceId/deals/:dealId/status`.
+- **Security and authorization:** Routes reuse session authentication,
+  session-bound CSRF checks for unsafe methods, membership validation,
+  middleware-verified tenant context, and existing `deals.view`,
+  `deals.create`, `deals.update`, and `deals.archive` permissions. Archiving
+  requires `deals.archive`; normal status changes require `deals.update`.
+  Existing role defaults were reused without modification.
+- **Assumptions, not project-lead approvals:** The provisional lifecycle is
+  `prospecting → qualified → negotiation → closed`; `lost` can be reached
+  from the first three states, and non-archived states can be archived.
+  `closed` and `lost` may be archived, while archived is terminal. Lost deals
+  remain historical; archived deals are excluded by default. Page/search
+  limits and role permission assignments are engineering choices. `clientName`
+  is optional because the PRD leaves its requirement open. Team/contact
+  references were omitted because their models and same-workspace reference
+  contracts are unresolved. `closedAt` is set on the transition to closed.
+- **Exact files created:** `backend/src/config/deal-lifecycle.js`,
+  `backend/src/models/deal.model.js`,
+  `backend/src/routes/v1/deal.routes.js`,
+  `backend/src/services/deal.service.js`,
+  `backend/test/deal.routes.test.js`, and
+  `backend/test/deal.service.test.js`.
+- **Exact files modified:** `backend/src/middleware/tenant-context.js`
+  (exported a boolean validator for contexts marked by membership middleware),
+  `backend/src/routes/v1/workspace.routes.js` (mounted the nested deal router),
+  `backend/README.md`, and this progress document.
+- **Verification:** From `backend/`, `node --test
+  test/deal.service.test.js` — **10 passed, 0 failed**;
+  `node --test test/deal.routes.test.js` — **3 passed, 0 failed**;
+  `npm test` — **136 passed, 0 failed**; `node --check` passed for all 8
+  changed JavaScript files. The first route-focused run found a malformed
+  deal ID was not rejected by the route when a service double was used; route
+  parameter validation was added and the focused tests passed on rerun.
+- **Limitations and pending work:** MongoDB was not accessed. Transaction
+  commit/rollback behavior, unique-index creation/enforcement, and concurrent
+  update behavior have not been verified against a real MongoDB replica set.
+  Deployment must use a replica set or sharded cluster for the mutation/audit
+  transactions. No commissions, payouts, payment processing, invitation
+  flows, frontend deal UI, or related modules were implemented. No
+  dependency was added. Current Git status is local-only and uncommitted;
+  no commit or push was made.
 
 ## Latest Task Details — Frontend Workspace Setup and Switching — 2026-12-01
 
@@ -768,16 +965,21 @@ wait for the applicable decision or be explicitly approved.
   assignment only after their contracts are approved.
 - Obtain project-lead approval for the implemented role/permission defaults;
   define record/team scopes and enforce them in each protected business
-  operation. Current middleware provides workspace-level permission checks
-  only.
+  operation. Deal update/status services now block Agents from mutating deals
+  assigned to another member, but deal list/details remain workspace-scoped
+  only. This narrow guard is not a substitute for the approved scope matrix.
 - Add agent/team management and negative cross-user/cross-workspace access
   tests.
 
 ### MVP workflows and visibility
 
-- Implement deals and lifecycle/history.
-- Implement commission arrangements, calculation bases, splits, amendments,
-  confirmation, and approved rounding/deduction rules.
+- Complete deal workflows against the PRD; the deal model, lifecycle, API, and
+  initial frontend flow exist, but read/list record scope, approved assignment
+  rules, and broader dashboard/report workflows remain pending.
+- Complete commission workflows against the PRD; the current arrangement
+  foundation is not a complete payment/reconciliation workflow. Confirm
+  applicable record visibility before exposing financial data beyond the
+  workspace-level permission model.
 - Implement payment-event records, reconciliation, idempotency, and
   correction/reversal history; do not initiate money movement.
 - Implement expenses and any approved review/reimbursement workflow.
@@ -832,6 +1034,10 @@ The PRD analysis and Phase 0 document list these as unresolved:
 - Default roles and detailed action/record-scope permission matrix. An
   engineering-default matrix now exists, but it is not project-lead approved
   and does not implement record/team scope.
+- For deals, approve which roles may read/list own, team, unassigned, and
+  workspace-wide records, and define the team relationships and financial-data
+  visibility rules. Until approved, deal list/details remain workspace-scoped
+  only; no own/team/workspace mapping is inferred by engineering.
 - Required deal fields, including whether client name is mandatory.
 - Commission deductions, split rules, percentage bases, and rounding/tolerance.
 - Deal-level receipts versus downstream payout tracking.
@@ -879,6 +1085,9 @@ documented choices. No vendors or production service targets are inferred here.
 
 | Date / task | Command or evidence | Result | Limitations |
 |---|---|---|---|
+| 2026-12-02 — Agent deal mutation scope guard | `Set-Location .\\backend; node --test .\\test\\deal.service.test.js .\\test\\deal.routes.test.js` | **Passed: 21 tests, 0 failures.** | Deal service and HTTP route tests use doubles; no live MongoDB or production authorization behavior was verified. |
+| 2026-12-02 — Agent deal mutation scope guard | `Set-Location .\\backend; npm test` | **Passed: 161 tests, 0 failures.** | Backend tests use model/service doubles where applicable; no live MongoDB, transaction race, or deployed behavior was verified. |
+| 2026-12-02 — Agent deal mutation scope guard | `git diff --check` | **Passed.** | Checks whitespace only. |
 | 2026-12-01 — MVP authentication flow | `node --test test\\auth.routes.test.js test\\session.service.test.js test\\auth-rate-limit.service.test.js test\\auth-data-foundation.test.js test\\api-foundation.test.js` | **Passed: 59 tests, 0 failures.** | Route/service/model doubles; no MongoDB connection or production deployment verification. |
 | 2026-12-01 — MVP authentication flow | `cd backend; npm test` | **Passed: 99 tests, 0 failures.** | Route, service, and database behavior is exercised with test doubles where applicable. No MongoDB connection, transaction/index behavior, or deployment behavior was verified. |
 | 2026-12-01 — MVP authentication flow | `node --check` on 16 changed backend JavaScript files | **Passed: 16 files, 0 syntax errors.** | Syntax checks only. |
@@ -924,35 +1133,17 @@ assessment is claimed by this log.
 
 ## 10. Git History and Repository Status
 
-**Snapshot date:** 1 December 2026.
+**Snapshot date:** 2 December 2026.
 
-- Current branch: `master`.
-- Git repository: initialized locally.
-- Commit history: none; Git reports no commits yet.
-- Remote: `git remote` returned no configured remote.
-- Push status: no commits have been pushed; with no configured remote there is
-  no project GitHub remote to receive a push.
-- Worktree status at inspection: `.gitignore`, the supplied PRD PDF, and the
-  `backend/`, `docs/`, and `frontend/` directories were untracked. No tracked
-  baseline was available for a commit diff.
-- Latest session-management check still showed the project directories and
-  supplied root files as untracked; `git remote -v` returned no configured
-  remote. This task did not commit or push.
-- Authentication implementation check: branch remains `master`; project
-  directories and supplied root files remain untracked; no remote is
-  configured. This task did not commit or push.
-- Local authentication integration verification: `git status --short --branch`
-  showed `master` with `.gitignore`, the supplied PRD PDF, and `backend/`,
-  `docs/`, and `frontend/` untracked; `git remote -v` returned no remotes, and
-  `git log -1` confirmed there are no commits. The documentation updates remain
-  untracked. Nothing was committed or pushed.
-- Frontend foundation check: `git branch --show-current` returned `master`;
-  `git remote -v` returned no configured remote; Git reports no commits yet;
-  `.gitignore`, the supplied PRD PDF, and `backend/`, `docs/`, and `frontend/`
-  remain untracked. This task did not commit or push.
-- The password-reset implementation task did not commit or push. This
-  progress-document task also does not commit or push. The new document is
-  part of the untracked `docs/` tree.
+- Current branch: `master`, tracking `origin/master` with no ahead/behind
+  indication.
+- Latest commit: `51caeb1ddefe563646a5a3782423506a661d481e`
+  (`Initial commit: Ricoz Idea 33 platform foundation`).
+- Remote: `origin` points to `https://github.com/nandana1311/Ricoz_NeoBank`.
+- The worktree contains pre-existing modified and untracked application work,
+  including the deal/commission slices. This task preserved that work and did
+  not stage, commit, push, reset, clean, or discard anything. The full current
+  status is reported in the task response.
 
 ## 11. Development Rules
 
@@ -1149,3 +1340,87 @@ assessment is claimed by this log.
   `.env` was accessed and no MongoDB was connected. Registration, recovery
   UI, protected workspace UI routes, and business workflows remain pending.
   No commit or push.
+
+### 2026-12-01 — Commissions backend foundation
+
+- **Status:** Implemented a workspace-scoped commission-record foundation
+  linked to existing deals. It supports initial provisional arrangements,
+  exact amount and split validation, listing/details/version history,
+  reasoned amendments, confirmation, and audit events. It records terms only;
+  payments, transfers, custody, payouts, lending, and tax calculations are
+  not implemented.
+- **Files created:** `backend/src/config/commission-lifecycle.js`;
+  `backend/src/utils/commission-money.js`;
+  `backend/src/models/commission-arrangement.model.js`;
+  `backend/src/services/commission.service.js`;
+  `backend/src/routes/v1/commission.routes.js`;
+  `backend/test/commission-money.test.js`;
+  `backend/test/commission.service.test.js`; and
+  `backend/test/commission.routes.test.js`.
+- **Files modified:** `backend/src/routes/v1/workspace.routes.js` mounts the
+  commissions router; `backend/README.md` documents the API contracts,
+  financial representation, security, assumptions, and limitations; and
+  `docs/PROJECT-PROGRESS.md` records this task.
+- **Endpoints:** `POST /api/v1/workspaces/:workspaceId/deals/:dealId/commissions`;
+  `GET /api/v1/workspaces/:workspaceId/commissions`;
+  `GET /api/v1/workspaces/:workspaceId/commissions/:arrangementId`;
+  `GET /api/v1/workspaces/:workspaceId/commissions/:arrangementId/versions`;
+  `PATCH /api/v1/workspaces/:workspaceId/commissions/:arrangementId`; and
+  `POST /api/v1/workspaces/:workspaceId/commissions/:arrangementId/confirm`.
+  Reads use `commissions.view`; creation/amendment use
+  `commissions.manage`; confirmation uses `commissions.approve`. All access
+  is scoped by the validated active-workspace tenant context, and every split
+  participant is checked against an active membership in that workspace.
+- **Financial representation:** API amounts are decimal strings, persisted
+  as MongoDB Decimal128, and calculations use integer BigInt paise/rate units,
+  not JavaScript floating-point arithmetic. The implementation is INR-only
+  with two fractional digits and rejects percentage results that cannot be
+  represented exactly in paise. Fixed splits must equal the commission amount
+  and percentage splits must total 100% before confirmation. Mutations and
+  corresponding audit events run in MongoDB transactions. Amendments create
+  a reasoned new version and supersede the old one; stale `expectedVersion`
+  values are rejected.
+- **Assumptions (not lead-approved):** One arrangement per deal; any active
+  workspace role is eligible as a beneficiary because an eligible-role policy
+  and membership-list API do not exist; callers provide explicit percentage
+  base description and amount; and no rounding/tolerance policy is inferred.
+  Provisional arrangements may have incomplete splits, but confirmation
+  revalidates exact totals and active memberships.
+- **Verification:** From `backend/`, focused `node --test
+  test/commission-money.test.js test/commission.service.test.js
+  test/commission.routes.test.js` — 20 passed, 0 failed; full `npm test` —
+  156 passed, 0 failed; `node --check` passed for all 9 commission-task
+  JavaScript files; `git diff --check` passed.
+- **Limitations and pending work:** All transaction, rollback, and index tests
+  use mocks; no MongoDB was accessed, so real transaction support, index
+  creation/enforcement, and rollback behavior have not been verified.
+  Deployment requires a replica set or sharded cluster. Multiple arrangements
+  per deal, additional currencies, rounding/tolerance, deductions, tax,
+  document links, an approved beneficiary-role policy, and later payment
+  workflows require product decisions or future modules. No `.env` was
+  accessed; no files were staged, committed, or pushed.
+- **Git status:** Worktree remains uncommitted on `master`, which tracks
+  `origin/master`; this task preserved the existing local Deals backend and
+  frontend changes and did not stage, commit, or push.
+
+### 2026-12-02 — Agent deal mutation scope guard
+
+- **Status:** Added service-level protection preventing Agents from updating
+  or changing the status of deals explicitly assigned to another workspace
+  member. Agents also cannot create or change an assignment to another member.
+  Unassigned deals retain existing Agent mutation behavior; this is a narrow
+  mitigation, not an approved record-scope policy.
+- **Security finding:** Deal list and detail reads still filter by workspace
+  only. Agent access to deals assigned to others remains possible until the
+  product owner approves role-based own/team/workspace read scopes, unassigned
+  record handling, and team relationships. See
+  [authentication-decisions.md](./authentication-decisions.md).
+- **Files modified:** `backend/src/services/deal.service.js`,
+  `backend/test/deal.service.test.js`, `docs/authentication-decisions.md`, and
+  `docs/PROJECT-PROGRESS.md`. Service and test files were pre-existing
+  untracked worktree files and were preserved in place.
+- **Verification:** Focused deal service/routes — 21 passed; full backend
+  suite — 161 passed; `git diff --check` — passed. Tests use doubles and do
+  not establish live MongoDB or production authorization behavior.
+- **Git:** Existing worktree changes were preserved. No files were staged,
+  committed, or pushed.

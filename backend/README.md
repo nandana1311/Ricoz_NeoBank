@@ -52,6 +52,12 @@ The health endpoint responds with JSON when the server has connected to MongoDB.
 The existing `GET /api/health` endpoint keeps its current response. New API
 routes belong under `/api/v1`. Versioned API successes use this envelope:
 
+The OpenAPI 3.1 specification for currently registered endpoints is
+[`openapi/openapi.yaml`](./openapi/openapi.yaml). It documents implemented
+routes only; the PRD's planned but unimplemented endpoints are not presented as
+working APIs. Current role-permission mappings are engineering defaults, not
+final product-owner-approved policy.
+
 ```json
 {
   "data": {},
@@ -70,8 +76,8 @@ active membership before establishing tenant context. The permission
 middleware uses the centralized workspace role map and fails closed for
 unmapped permissions. The role matrix is an engineering default, not a
 project-lead approval. The workspace HTTP API currently supports creation,
-listing, and member-only details; tenant-owned business resources are not
-implemented yet.
+listing, and member-only details. Workspace-scoped deal management is the first
+business-resource API and uses the same membership-derived tenant context.
 
 ### Workspace, membership, and RBAC foundation
 
@@ -136,6 +142,103 @@ membership fields. The route layer does not accept a client `userId` or use a
 body-supplied workspace ID for authorization. Invalid request bodies and
 workspace IDs return safe standard errors. No invitation or membership-role
 change endpoints are available.
+
+### Workspace-scoped Deals API
+
+The deal API is mounted below `/api/v1/workspaces/:workspaceId/deals`. Every
+request requires an authenticated session and active membership in the route
+workspace. Unsafe requests additionally require the existing session-bound
+CSRF proof and configured frontend Origin. The permission middleware uses the
+existing `deals.view`, `deals.create`, `deals.update`, and `deals.archive`
+permissions. Deal queries use only the workspace ID in validated tenant
+context; request bodies cannot set or change `workspaceId`.
+
+| Endpoint | Contract |
+|---|---|
+| `POST /api/v1/workspaces/:workspaceId/deals` | Requires `deals.create`. Accepts required `dealCode` and `title`, with optional `propertyReference`, `propertyAddress`, `transactionType`, `clientName`, `assignedAgentId`, `expectedCloseDate`, `source`, and `notes`. Returns `{ "deal": ... }` with HTTP 201. Assigned agents must have active membership in this workspace. |
+| `GET /api/v1/workspaces/:workspaceId/deals` | Requires `deals.view`. Optional query parameters: `page` (default 1), `limit` (default 20, maximum 100), `status`, and `q` (maximum 100 characters). Offset is capped at 10,000. Archived deals are excluded unless the status filter explicitly requests `archived`. Returns `{ "deals": [...], "pagination": { "page", "limit", "total", "totalPages" } }`. |
+| `GET /api/v1/workspaces/:workspaceId/deals/:dealId` | Requires `deals.view`; validates the ID and returns `{ "deal": ... }`. A record outside the active workspace is indistinguishable from a missing deal. |
+| `PATCH /api/v1/workspaces/:workspaceId/deals/:dealId` | Requires `deals.update`. Accepts one or more editable deal fields from the create contract, excluding `dealCode` and `workspaceId`; returns `{ "deal": ... }`. Archived deals cannot be edited. |
+| `PATCH /api/v1/workspaces/:workspaceId/deals/:dealId/status` | Requires `deals.update` for normal transitions and `deals.archive` to archive. Accepts `{ "status": "..." }`; when status is `lost`, also requires a trimmed, non-empty `reason` of at most 1,000 characters with no control characters. Other transitions do not require a reason. The reason is persisted in status history and the audit event; legacy history entries without a reason remain readable. Returns `{ "deal": ... }`. |
+
+Deal codes are trimmed, uppercased, and unique per workspace. The initial
+status is `prospecting`. The implemented provisional lifecycle is
+`prospecting → qualified → negotiation → closed`, with `lost` available from
+the first three stages and `archived` available from non-archived stages.
+`closed` and `lost` may be archived; `archived` is terminal. Status history
+records the prior/new status, actor, and time. Closing records `closedAt`;
+archiving records `archivedAt` and `archivedBy`. Lost records remain
+historical, while archived records are omitted from the default list.
+Audit snapshots are intentionally limited to the deal code/status and updated
+field names; they omit client names, property addresses, and notes.
+
+The status names/transitions, page defaults/caps, and role permissions are
+engineering proposals, not project-lead approvals. `clientName` is optional
+while the PRD decision on whether it is required remains open. Team/contact
+references are omitted because their models and same-workspace reference
+contracts have not been defined. Each create, update, and status change plus
+its audit event runs in a MongoDB transaction. Mock tests do not verify real
+MongoDB transaction behavior; deployment requires a replica set or sharded
+cluster. The commission-arrangement API below records terms and splits only;
+payment processing and other business modules are not part of this API.
+
+### Workspace-scoped Commissions API
+
+Commission arrangements are mounted under `/api/v1/workspaces/:workspaceId`.
+All routes require an authenticated session and active membership in that
+workspace. Unsafe requests also require the existing Origin and session-bound
+CSRF checks. Reads require `commissions.view`; creating and amending terms
+require `commissions.manage`; confirmation requires `commissions.approve`.
+These existing role mappings are reused as implementation defaults, not
+project-lead-approved policy. Tenant queries use only the trusted
+`req.tenantContext.workspaceId`; request bodies cannot authorize or change a
+workspace.
+
+| Endpoint | Contract |
+|---|---|
+| `POST /api/v1/workspaces/:workspaceId/deals/:dealId/commissions` | Requires `commissions.manage`; creates the single arrangement for an existing, non-archived deal in the validated workspace. Returns `{ "commission": ... }` with HTTP 201. Duplicate creation returns `409 COMMISSION_ALREADY_EXISTS`. |
+| `GET /api/v1/workspaces/:workspaceId/commissions` | Requires `commissions.view`; lists current versions. Supports `page` (default 1), `limit` (default 20, max 100, offset max 10,000), `status` (`provisional` or `confirmed`), `dealId`, and `method` (`fixed` or `percentage`). Returns `{ "commissions": [...], "pagination": ... }`. |
+| `GET /api/v1/workspaces/:workspaceId/commissions/:arrangementId` | Returns the current version; a missing or other-workspace arrangement returns `COMMISSION_NOT_FOUND`. |
+| `GET /api/v1/workspaces/:workspaceId/commissions/:arrangementId/versions` | Returns paginated immutable term versions, newest first. |
+| `PATCH /api/v1/workspaces/:workspaceId/commissions/:arrangementId` | Requires `commissions.manage`; accepts complete replacement terms, `expectedVersion`, and a required amendment `reason`. It creates a new provisional version and supersedes the prior version instead of overwriting its terms. A stale version returns `409 COMMISSION_VERSION_CONFLICT`. |
+| `POST /api/v1/workspaces/:workspaceId/commissions/:arrangementId/confirm` | Requires `commissions.approve`; accepts `{ "expectedVersion": 1 }`. It confirms only the current provisional version after split totals and active participant memberships are revalidated. Confirmation records terms only; it is not a payment or payout. |
+
+Fixed terms use `{ "method": "fixed", "currency": "INR", "amount": "1250.00" }`.
+Percentage terms use an explicit user-entered base, for example
+`{ "method": "percentage", "currency": "INR", "baseDescription": "Agreed transaction value", "baseAmount": "250000.00", "rate": "2.5" }`.
+The commission amount is derived as `baseAmount * rate / 100`. All amounts are
+decimal strings in the API and MongoDB `Decimal128` in storage. Calculation
+uses integer `BigInt` units; JavaScript floating-point arithmetic is not used.
+The current implementation supports INR only, with two paise decimal places.
+Percentage results that are not exactly representable in paise are rejected;
+no rounding rule is inferred while the PRD rounding/tolerance decision remains
+open.
+
+Splits may use `splitMethod: "fixed_amount"` and per-participant `amount`
+strings, or `splitMethod: "percentage"` and per-participant `percentage`
+strings. Each `userId` must resolve to an active Membership in the same
+workspace; duplicate participants are rejected. The implementation currently
+allows any active workspace role as a beneficiary because an eligible-role
+policy is not defined. It does not invent users or agent IDs; there is no
+membership-list API in this foundation. Provisional arrangements may retain
+incomplete splits, but confirmation requires fixed split amounts to equal the
+commission total exactly or percentage splits to total exactly 100%.
+
+Each deal has one arrangement, protected by a tenant-first unique
+`{ workspaceId, dealId, version }` index and a unique current-version index.
+Amendments require an expected version and a non-empty reason; each creates a
+new version and audit event in one MongoDB transaction. Creation, confirmation,
+and their audit events also use transactions. The single-arrangement-per-deal
+rule, INR-only scope, active-membership beneficiary rule, free-text percentage
+base description, and exact-paise rejection are engineering assumptions, not
+project-lead approvals. Multiple commission arrangements per deal, deductions,
+taxes, additional currencies, rounding/tolerance, document links, and
+participant-role eligibility remain open or depend on later modules.
+
+No payment events, transfers, custody of funds, payouts, lending, or tax
+calculations are implemented. Transaction and unique-index behavior has only
+been exercised with mocks; production deployment requires MongoDB replica-set
+or sharded-cluster transaction support and verified index creation.
 
 ### Authentication API
 
@@ -236,9 +339,10 @@ Login and reset security events use the audit foundation with redacted
 outcomes; credentials, tokens, IPs, and session values are not written to
 event details. The current thresholds are engineering defaults and need
 operational tuning/retention review. Email delivery, registration, forgot-
-password requests, privileged-user MFA, workspace HTTP routes, and business
-resource authorization remain unimplemented. Workspace creation, membership
-validation, and the provisional RBAC foundation are implemented. Frontend
+password requests, privileged-user MFA, invitation and role-change routes,
+and business modules other than deals remain unimplemented. Workspace
+creation, membership validation, provisional RBAC, and the deals API are
+implemented. Frontend
 login/session/logout integration exists, but live credential verification
 against a dedicated test account remains pending.
 These choices and remaining decisions are tracked in
@@ -253,11 +357,23 @@ npm test
 ```
 
 Tests use Node's built-in test runner and do not require additional packages.
-For the workspace HTTP API, focused route and workspace service tests passed
-**24 tests**. The latest complete backend suite and syntax-check results are
-recorded in `../docs/PROJECT-PROGRESS.md`. Tests use model/service doubles
-where applicable; they do not verify real MongoDB index creation, transaction
-commit/rollback, or production behavior.
+As of 1 December 2026, the latest full `npm test` run passed **156 tests**;
+the commission-focused money, service, and route tests passed **20 tests**.
+The earlier deal API foundation run passed 13 focused tests and 136 tests in
+the then-current full suite. Tests use model/service doubles where applicable;
+they do not verify real MongoDB index creation, transaction commit/rollback,
+or production behavior. The exact changed files and syntax-check results are
+recorded in `../docs/PROJECT-PROGRESS.md`.
+
+### Validate the OpenAPI specification
+
+The contract test above checks that every registered endpoint is documented.
+To validate the specification structure with an OpenAPI 3.1-compatible linter,
+run (uses `npx`; no project dependency is added):
+
+```powershell
+npx --yes @redocly/cli@latest lint openapi/openapi.yaml
+```
 
 The authentication-flow task changed `src/config/authentication.js`,
 `src/models/auth-rate-limit.model.js`, `src/models/session.model.js`,

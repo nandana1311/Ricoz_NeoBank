@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AuthHeader } from "@/components/auth-header";
+import { AppNavigation } from "@/components/app-navigation";
 
 type AppShellProps = Readonly<{
   children: ReactNode;
@@ -19,6 +20,7 @@ export function AppShell({ children }: AppShellProps) {
         <span className="header-context">
           Real estate finance, organized.
         </span>
+        <AppNavigation />
         <AuthHeader />
       </header>
       <main className="site-main">{children}</main>

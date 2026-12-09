@@ -15,6 +15,17 @@ const { createRequireCsrf } = require('../../middleware/require-csrf');
 const { createRequireSession } = require('../../middleware/require-session');
 const { createSessionService } = require('../../services/session.service');
 const { createWorkspaceService } = require('../../services/workspace.service');
+const { createDealRouter } = require('./deal.routes');
+const { createDealService } = require('../../services/deal.service');
+const { createCommissionRouter } = require('./commission.routes');
+const { createCommissionService } = require('../../services/commission.service');
+const { createPaymentRouter } = require('./payment.routes');
+const { createPaymentService } = require('../../services/payment.service');
+
+const MINIMAL_PAYMENT_SERVICE = Object.freeze({
+  recordPayment: () => { throw new Error('Payment service not configured'); },
+  listPayments: () => { throw new Error('Payment service not configured'); },
+});
 
 const INVALID_REQUEST = Object.freeze({
   statusCode: 400,
@@ -50,6 +61,9 @@ function readWorkspaceBody(body) {
 function createWorkspaceRouter({
   workspaceService = createWorkspaceService(),
   sessionService = createSessionService(),
+  dealService = createDealService(),
+  commissionService = createCommissionService(),
+  paymentService = MINIMAL_PAYMENT_SERVICE,
   frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000',
   nodeEnv = process.env.NODE_ENV || 'development',
 } = {}) {
@@ -68,6 +82,24 @@ function createWorkspaceRouter({
     typeof sessionService.verifySessionCsrf !== 'function'
   ) {
     throw new TypeError('A session service with CSRF verification is required.');
+  }
+  if (
+    !commissionService ||
+    typeof commissionService.createCommission !== 'function' ||
+    typeof commissionService.listCommissions !== 'function' ||
+    typeof commissionService.getCommission !== 'function' ||
+    typeof commissionService.listCommissionVersions !== 'function' ||
+    typeof commissionService.amendCommission !== 'function' ||
+    typeof commissionService.confirmCommission !== 'function'
+  ) {
+    throw new TypeError('A complete commission service is required.');
+  }
+  if (
+    !paymentService ||
+    typeof paymentService.recordPayment !== 'function' ||
+    typeof paymentService.listPayments !== 'function'
+  ) {
+    throw new TypeError('A complete payment service is required.');
   }
 
   const { frontendOrigin, secureMode } = getAuthenticationCookieSettings(
@@ -91,6 +123,36 @@ function createWorkspaceRouter({
   });
 
   const router = express.Router();
+  router.use(
+    '/:workspaceId/deals',
+    createDealRouter({
+      dealService,
+      workspaceService,
+      sessionService,
+      frontendUrl,
+      nodeEnv,
+    }),
+  );
+  router.use(
+    '/:workspaceId',
+    createCommissionRouter({
+      commissionService,
+      workspaceService,
+      sessionService,
+      frontendUrl,
+      nodeEnv,
+    }),
+  );
+  router.use(
+    '/:workspaceId/commissions/:commissionId/payments',
+    createPaymentRouter({
+      paymentService,
+      workspaceService,
+      sessionService,
+      frontendUrl,
+      nodeEnv,
+    }),
+  );
 
   router.post('/', requireSession, requireCsrf, async (req, res) => {
     const { name } = readWorkspaceBody(req.body);

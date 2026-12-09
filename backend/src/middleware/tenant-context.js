@@ -18,12 +18,23 @@ function hasTenantContext(req) {
     req.auth && req.auth.user ? objectIdToString(req.auth.user.id) : null;
 
   return (
-    validatedTenantContexts.has(tenantContext) &&
-    objectIdToString(workspaceId) !== null &&
-    objectIdToString(membershipId) !== null &&
+    isValidatedTenantContext(tenantContext) &&
     authenticatedUserId !== null &&
-    objectIdToString(userId) === authenticatedUserId &&
-    isWorkspaceRole(role)
+    objectIdToString(userId) === authenticatedUserId
+  );
+}
+
+function isValidatedTenantContext(tenantContext) {
+  if (!tenantContext || typeof tenantContext !== 'object') {
+    return false;
+  }
+
+  return (
+    validatedTenantContexts.has(tenantContext) &&
+    objectIdToString(tenantContext.workspaceId) !== null &&
+    objectIdToString(tenantContext.membershipId) !== null &&
+    objectIdToString(tenantContext.userId) !== null &&
+    isWorkspaceRole(tenantContext.role)
   );
 }
 
@@ -130,5 +141,6 @@ function createRequireWorkspaceMembership({
 module.exports = {
   createRequireWorkspaceMembership,
   hasTenantContext,
+  isValidatedTenantContext,
   requireTenantContext,
 };

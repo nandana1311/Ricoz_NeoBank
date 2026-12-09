@@ -427,14 +427,34 @@ the numeric thresholds/lifetimes or the cookie and CSRF details.
   active workspace before attaching an immutable server-side tenant context.
   Body-supplied workspace IDs are not used by that middleware. Every future
   workspace-owned data query must also include the validated workspace ID.
+- **Completed narrow mutation mitigation (2026-12-02):** Deal update and
+  status-change service lookups and atomic writes now exclude deals assigned
+  to another member when the actor is an Agent. Agents cannot create or change
+  an assignment to another member; they also cannot clear an existing
+  assignment through the update endpoint. Unassigned deals retain prior Agent
+  mutation behavior. This is a targeted mitigation only; it is not an approved
+  role-to-record-scope policy.
+- **Security finding — read/list scope pending approval (PRD §12):** The
+  workspace deal list endpoint
+  `GET /api/v1/workspaces/:workspaceId/deals` (`listDeals`) and detail
+  endpoint `GET /api/v1/workspaces/:workspaceId/deals/:dealId` (`getDeal`)
+  filter by workspace but do not restrict records by assigned Agent or team.
+  Agents with `deals.view` can therefore read deals assigned to other
+  workspace members. The PRD requires record-level scope but does not map
+  roles to own, team, or workspace-wide access. Do not implement a read/list
+  policy until the product owner approves that mapping, treatment of
+  unassigned deals, and any team relationships. The same approval must make
+  financial-data visibility explicit before applying role-specific access to
+  commission records.
 - **Still open:** Project-lead approval of the role/permission matrix,
   workspace types/onboarding, owner transfer and role-change authority,
-  invitation lifecycle, team/own-record scope, privileged-role MFA, and
-  separate platform-administrator policy. The current middleware provides
-  workspace-level permission checks only; it does not enforce record-level
-  or team-level scope. The workspace HTTP API currently exposes create, list,
-  and member-validated details routes; invitations and membership changes
-  remain unimplemented.
+  invitation lifecycle, the own/team/workspace record-scope matrix,
+  privileged-role MFA, and separate platform-administrator policy. The
+  current middleware provides workspace-level permission checks; the deal
+  mutation service has the narrow Agent mitigation above, but deal list/detail
+  reads and general team-level scope are not implemented. The workspace HTTP
+  API currently exposes create, list, and member-validated details routes;
+  invitations and membership changes remain unimplemented.
 - **Transaction limitation:** Workspace creation, initial owner membership,
   and their audit records are submitted in one MongoDB transaction. Unit tests
   mock transaction execution; deployment needs replica-set or sharded-cluster
@@ -465,6 +485,9 @@ project-lead approvals:
 9. Registration, invitation, verification-resend, and forgot-password
    response/flow contracts.
 10. The implemented workspace role/permission defaults and the record/team
-    scope model before exposing protected business-resource routes.
+    scope model before exposing protected business-resource routes. For deals,
+    specifically approve role access to own, team, unassigned, and
+    workspace-wide records, and define team relationships and financial-data
+    visibility before changing read/list behavior.
 
 These are decision items, not implementation instructions or approvals.

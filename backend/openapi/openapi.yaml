@@ -1,0 +1,2257 @@
+openapi: 3.1.0
+info:
+  title: Ricoz Backend API
+  version: 1.0.0
+  summary: Contract for currently registered Ricoz backend endpoints.
+  description: |
+    This specification describes the routes currently registered by the
+    backend. It does not claim that every representative route in Ricoz India
+    Real Estate Financial Operating System PRD v2.0 is implemented.
+
+    Implemented domains are health, authentication, workspaces, deals, and
+    commission arrangements. PRD requirements for registration, forgot
+    password delivery, workspace settings and invitations, membership
+    management, payments, expenses, documents, reports, and platform
+    administration are not exposed as working API endpoints and are omitted.
+
+    Workspace permission names and role mappings describe current engineering
+    defaults only; they are not final product-owner-approved policy. Deal
+    list/detail reads are workspace-scoped in the current code. The Agent
+    read/list scope decision is unresolved and is not represented as a
+    restriction here. Agent mutations retain the implemented assignment guard:
+    an Agent cannot mutate a deal assigned to another member; mutation queries
+    include their own and unassigned deals.
+
+    In production, serve this API over HTTPS. The local development server
+    defaults to http://localhost:5000.
+  contact:
+    name: Ricoz Engineering
+  license:
+    name: Proprietary
+servers:
+  - url: http://localhost:5000
+    description: Default local development server; production deployments must use HTTPS.
+tags:
+  - name: Health
+    description: Process/database health endpoint outside the versioned API envelope.
+  - name: Authentication
+    description: Cookie-session authentication and token-consuming account actions.
+  - name: Workspaces
+    description: Workspace creation, current-user listing, and member details.
+  - name: Deals
+    description: Workspace-scoped deal records and lifecycle changes.
+  - name: Commissions
+    description: Workspace-scoped commission terms and immutable versions; not payment processing.
+paths:
+  /api/health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      summary: Check service health
+      description: Returns the existing raw health response; this endpoint is not wrapped in the versioned API envelope.
+      security: []
+      responses:
+        '200':
+          description: Service is healthy.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: ok
+  /api/v1/auth/login:
+    post:
+      tags: [Authentication]
+      operationId: login
+      summary: Authenticate with email and password
+      description: |
+        Requires the exact configured frontend Origin. Successful login sets
+        server-managed session and CSRF cookies and returns only the user ID
+        and normalized email. Login attempts are rate limited by IP and, when
+        normalizable, account identity. No registration route is currently
+        implemented.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Credentials accepted; session and CSRF cookies are set.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/AuthenticationCookies'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AuthenticationFailed'
+        '403':
+          $ref: '#/components/responses/OriginNotAllowed'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: '#/components/responses/AuthRateLimited'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/AuthRateLimitUnavailable'
+  /api/v1/auth/me:
+    get:
+      tags: [Authentication]
+      operationId: getCurrentUser
+      summary: Get the authenticated user
+      description: Requires a valid session cookie. The response excludes password, session, and CSRF secrets.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Current user.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUserResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/auth/logout:
+    post:
+      tags: [Authentication]
+      operationId: logout
+      summary: Log out the current session
+      description: |
+        Requires the exact configured frontend Origin. If a valid session
+        exists, the request must also include the session-bound CSRF cookie
+        and matching X-CSRF-Token header. Without a valid session this route
+        is an idempotent anonymous success. The route does not inspect or
+        reject a request body.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/CsrfCookie'
+        - $ref: '#/components/parameters/SessionCookie'
+      responses:
+        '200':
+          description: Session revoked if present; authentication cookies cleared.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/AuthenticationCookies'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogoutResponse'
+        '403':
+          description: Origin rejected, or CSRF validation failed for an active session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/auth/verify-email:
+    post:
+      tags: [Authentication]
+      operationId: verifyEmail
+      summary: Consume an email-verification token
+      description: Public token-consumption endpoint. Token issuance and email delivery are not exposed by the current API.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRequest'
+      responses:
+        '200':
+          description: Email verified.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmailVerifiedResponse'
+        '400':
+          description: Request body invalid or verification failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/auth/reset-password:
+    post:
+      tags: [Authentication]
+      operationId: resetPassword
+      summary: Consume a password-reset token
+      description: |
+        Public token-consumption endpoint. A successful reset revokes active
+        sessions. Requests are rate limited by IP and token. The API does not
+        issue reset tokens or deliver email.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetRequest'
+      responses:
+        '200':
+          description: Password reset completed.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordResetResponse'
+        '400':
+          description: Request body invalid or password reset failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: '#/components/responses/AuthRateLimited'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/AuthRateLimitUnavailable'
+  /api/v1/workspaces:
+    post:
+      tags: [Workspaces]
+      operationId: createWorkspace
+      summary: Create a workspace
+      description: |
+        Requires an active session, configured frontend Origin, and valid
+        session-bound CSRF proof. The creator is derived from the session;
+        creation also creates an active Brokerage Owner membership. There is
+        no separate workspace-creation permission check in the route.
+      security:
+        - SessionCookie: []
+          CsrfCookie: []
+          CsrfHeader: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWorkspaceRequest'
+      responses:
+        '201':
+          description: Workspace and owner membership created.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateWorkspaceResponse'
+        '400':
+          description: Invalid request body or workspace name.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: Origin or CSRF rejected, or account is not eligible to create a workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    get:
+      tags: [Workspaces]
+      operationId: listWorkspaces
+      summary: List the current user's workspaces
+      description: Requires a session. Returns active workspaces for the current user's active memberships; no client user ID is accepted.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Active workspaces and memberships.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceListResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: Authenticated user is not eligible for workspace access.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/workspaces/{workspaceId}:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+    get:
+      tags: [Workspaces]
+      operationId: getWorkspace
+      summary: Get workspace details
+      description: Requires a valid session and active membership in this active workspace. No additional workspace permission is checked.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Safe workspace summary.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceResponse'
+        '400':
+          $ref: '#/components/responses/InvalidWorkspaceId'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: Active workspace membership is absent or tenant context is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          $ref: '#/components/responses/WorkspaceNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/workspaces/{workspaceId}/deals:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+    post:
+      tags: [Deals]
+      operationId: createDeal
+      x-required-workspace-permission: deals.create
+      summary: Create a deal
+      description: |
+        Requires active workspace membership, tenant context, CSRF, configured
+        frontend Origin, and `deals.create`. The workspace is derived from
+        validated membership, not the request body. An assigned agent must be
+        an active member of this workspace. Current role mappings are
+        engineering defaults, not approved final product policy.
+      security:
+        - SessionCookie: []
+          CsrfCookie: []
+          CsrfHeader: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDealRequest'
+      responses:
+        '201':
+          description: Deal created.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DealResponse'
+        '400':
+          description: Invalid request, deal fields, or assigned agent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: Workspace, CSRF, tenant-context, or `deals.create` permission check failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          $ref: '#/components/responses/DealReferenceConflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    get:
+      tags: [Deals]
+      operationId: listDeals
+      x-required-workspace-permission: deals.view
+      summary: List deals
+      description: |
+        Requires active workspace membership, tenant context, and
+        `deals.view`. Reads are filtered by workspace only. The unresolved
+        Agent own/team/workspace read-scope policy is not implemented here;
+        do not infer Agent read restrictions from mutation protections.
+        Archived deals are excluded unless `status=archived` is explicitly
+        requested.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: page
+          in: query
+          required: false
+          description: 1-based page number. `(page - 1) * limit` may not exceed 10,000.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10000
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/DealStatus'
+        - name: q
+          in: query
+          required: false
+          description: Trimmed, non-empty search string; maximum 100 characters. Searches deal code, title, property reference/address, and client name.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+      responses:
+        '200':
+          description: Workspace-scoped deal page.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DealListResponse'
+        '400':
+          description: Invalid pagination, status, or search parameters.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: Workspace membership, tenant context, or `deals.view` permission check failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/workspaces/{workspaceId}/deals/{dealId}:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/DealId'
+    get:
+      tags: [Deals]
+      operationId: getDeal
+      x-required-workspace-permission: deals.view
+      summary: Get a deal
+      description: |
+        Requires active workspace membership, tenant context, and `deals.view`.
+        The record lookup is workspace-scoped; no Agent read/list restriction
+        is implemented. A record outside the workspace is returned as not
+        found.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Deal detail.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DealResponse'
+        '400':
+          $ref: '#/components/responses/InvalidDealId'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: Workspace membership, tenant context, or `deals.view` permission check failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          $ref: '#/components/responses/DealNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    patch:
+      tags: [Deals]
+      operationId: updateDeal
+      x-required-workspace-permission: deals.update
+      summary: Update editable deal fields
+      description: |
+        Requires active workspace membership, tenant context, CSRF, configured
+        frontend Origin, and `deals.update`. Archived deals cannot be edited.
+        Agent mutation queries are restricted to own or unassigned deals, and
+        an Agent cannot assign a deal to another member. This describes the
+        current engineering behavior only; Agent read/list scope is unresolved.
+        The route accepts null for optional string fields, but `title` is
+        required and non-nullable: sending `title: null` returns
+        `400 INVALID_DEAL_REQUEST`.
+      security:
+        - SessionCookie: []
+          CsrfCookie: []
+          CsrfHeader: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateDealRequest'
+      responses:
+        '200':
+          description: Updated deal.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DealResponse'
+        '400':
+          description: Invalid request, deal ID, or editable field.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: Workspace, CSRF, tenant-context, or `deals.update` check failed; an Agent assignment violation may return `DEAL_RECORD_SCOPE_DENIED`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          $ref: '#/components/responses/DealNotFound'
+        '409':
+          description: Archived deal or concurrent update conflict.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/workspaces/{workspaceId}/deals/{dealId}/status:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/DealId'
+    patch:
+      tags: [Deals]
+      operationId: changeDealStatus
+      x-permission-by-target-status:
+        archived: deals.archive
+        other: deals.update
+      summary: Change a deal status
+      description: |
+        Requires active workspace membership, tenant context, CSRF, configured
+        frontend Origin, and `deals.update`; archiving instead requires
+        `deals.archive`. A Lost transition requires a trimmed, non-empty reason
+        of at most 1,000 characters with no control characters. Other
+        transitions do not require a reason. Agent mutation filtering remains
+        in effect; read/list scope is not restricted by this operation.
+      security:
+        - SessionCookie: []
+          CsrfCookie: []
+          CsrfHeader: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeDealStatusRequest'
+      responses:
+        '200':
+          description: Deal status changed and history recorded.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DealResponse'
+        '400':
+          description: Invalid request, deal ID, status, or missing/invalid Lost reason (`INVALID_DEAL_LOSS_REASON`); invalid reason types rejected by route parsing return `INVALID_DEAL_REQUEST`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: Workspace, CSRF, tenant-context, or status-specific permission check failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          $ref: '#/components/responses/DealNotFound'
+        '409':
+          $ref: '#/components/responses/InvalidDealTransition'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/workspaces/{workspaceId}/deals/{dealId}/commissions:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/DealId'
+    post:
+      tags: [Commissions]
+      operationId: createCommission
+      x-required-workspace-permission: commissions.manage
+      summary: Create commission terms for a deal
+      description: |
+        Requires active workspace membership, tenant context, CSRF, configured
+        frontend Origin, and `commissions.manage`. Current code permits one
+        arrangement per deal. The deal must exist in the workspace and must
+        not be archived. This records terms only; it does not record money
+        received, payment events, or payouts.
+      security:
+        - SessionCookie: []
+          CsrfCookie: []
+          CsrfHeader: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommissionTermsRequest'
+      responses:
+        '201':
+          description: Commission arrangement created.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommissionResponse'
+        '400':
+          description: Invalid terms, currency, participant, or deal ID; exact-paise calculation failures also return 400.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: Workspace, CSRF, tenant-context, or `commissions.manage` check failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          $ref: '#/components/responses/DealNotFound'
+        '409':
+          description: Deal is archived or an arrangement already exists.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/workspaces/{workspaceId}/commissions:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+    get:
+      tags: [Commissions]
+      operationId: listCommissions
+      x-required-workspace-permission: commissions.view
+      summary: List current commission arrangements
+      description: Requires active workspace membership, tenant context, and `commissions.view`. Returns current versions only.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          required: false
+          description: Superseded is not accepted as a list filter.
+          schema:
+            type: string
+            enum: [provisional, confirmed]
+        - name: dealId
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ObjectId'
+        - name: method
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [fixed, percentage]
+      responses:
+        '200':
+          description: Current commission arrangement page.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommissionListResponse'
+        '400':
+          description: Invalid pagination or commission filter.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: Workspace membership, tenant context, or `commissions.view` permission check failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/workspaces/{workspaceId}/commissions/{arrangementId}:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/ArrangementId'
+    get:
+      tags: [Commissions]
+      operationId: getCommission
+      x-required-workspace-permission: commissions.view
+      summary: Get the current commission version
+      description: Requires active workspace membership, tenant context, and `commissions.view`. A missing or other-workspace arrangement returns `COMMISSION_NOT_FOUND`.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Current arrangement version.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommissionResponse'
+        '400':
+          $ref: '#/components/responses/InvalidCommissionId'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: Workspace membership, tenant context, or `commissions.view` permission check failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          $ref: '#/components/responses/CommissionNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    patch:
+      tags: [Commissions]
+      operationId: amendCommission
+      x-required-workspace-permission: commissions.manage
+      summary: Amend commission terms by creating a new version
+      description: |
+        Requires active workspace membership, tenant context, CSRF, configured
+        frontend Origin, and `commissions.manage`. This is a complete terms
+        replacement, guarded by expectedVersion and a required amendment
+        reason; prior terms are superseded rather than overwritten.
+      security:
+        - SessionCookie: []
+          CsrfCookie: []
+          CsrfHeader: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AmendCommissionRequest'
+      responses:
+        '200':
+          description: New provisional commission version.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommissionResponse'
+        '400':
+          description: Invalid terms, reason, expected version, currency, or split participant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: Workspace, CSRF, tenant-context, or `commissions.manage` check failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          $ref: '#/components/responses/CommissionNotFound'
+        '409':
+          description: Stale version, invalid commission transition, or duplicate version conflict.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/workspaces/{workspaceId}/commissions/{arrangementId}/versions:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/ArrangementId'
+    get:
+      tags: [Commissions]
+      operationId: listCommissionVersions
+      x-required-workspace-permission: commissions.view
+      summary: List immutable commission versions
+      description: Requires active workspace membership, tenant context, and `commissions.view`. Versions are ordered newest first.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Commission version page.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommissionVersionsResponse'
+        '400':
+          description: Invalid arrangement ID or pagination.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: Workspace membership, tenant context, or `commissions.view` permission check failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          $ref: '#/components/responses/CommissionNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/workspaces/{workspaceId}/commissions/{arrangementId}/confirm:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/ArrangementId'
+    post:
+      tags: [Commissions]
+      operationId: confirmCommission
+      x-required-workspace-permission: commissions.approve
+      summary: Confirm current commission terms
+      description: |
+        Requires active workspace membership, tenant context, CSRF, configured
+        frontend Origin, and `commissions.approve`. Confirmation requires the
+        current expectedVersion, valid split totals, and active memberships
+        for split participants. Confirmation records terms only; it does not
+        imply payment or payout.
+      security:
+        - SessionCookie: []
+          CsrfCookie: []
+          CsrfHeader: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmCommissionRequest'
+      responses:
+        '200':
+          description: Commission terms confirmed.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommissionResponse'
+        '400':
+          description: Invalid expected version or split participant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: Workspace, CSRF, tenant-context, or `commissions.approve` check failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          $ref: '#/components/responses/CommissionNotFound'
+        '409':
+          description: Stale version, invalid transition, or split totals do not match.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-ricoz_session
+      description: |
+        Production host-only HttpOnly session cookie. In development loopback
+        it is named ricoz_session_dev. It is issued by login and validated
+        server-side; this is not a bearer token.
+      x-development-cookie-name: ricoz_session_dev
+    CsrfCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-ricoz_csrf
+      description: |
+        Production-readable CSRF cookie; the value must match X-CSRF-Token and
+        be validated against the active session. Development loopback uses
+        ricoz_csrf_dev.
+      x-development-cookie-name: ricoz_csrf_dev
+    CsrfHeader:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: Must match the CSRF cookie and be bound to the active session.
+  parameters:
+    RequestId:
+      name: X-Request-Id
+      in: header
+      required: false
+      description: A valid UUID is propagated; invalid or absent values are replaced with a generated UUID.
+      schema:
+        type: string
+        format: uuid
+    Origin:
+      name: Origin
+      in: header
+      required: true
+      description: Must exactly match the configured frontend origin for the deployment.
+      schema:
+        type: string
+        format: uri
+    CsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: false
+      description: Required with a valid active session on logout; must match the CSRF cookie and session binding.
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]{43}$'
+    SessionCookie:
+      name: __Host-ricoz_session
+      in: cookie
+      required: false
+      description: Optional for anonymous logout; development name is ricoz_session_dev.
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]{43}$'
+    CsrfCookie:
+      name: __Host-ricoz_csrf
+      in: cookie
+      required: false
+      description: Required with an active session on logout; development name is ricoz_csrf_dev.
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]{43}$'
+    WorkspaceId:
+      name: workspaceId
+      in: path
+      required: true
+      description: MongoDB ObjectId of the workspace; membership is validated before workspace-scoped access.
+      schema:
+        $ref: '#/components/schemas/ObjectId'
+    DealId:
+      name: dealId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/ObjectId'
+    ArrangementId:
+      name: arrangementId
+      in: path
+      required: true
+      description: Arrangement identifier shared by immutable versions.
+      schema:
+        $ref: '#/components/schemas/ObjectId'
+    Page:
+      name: page
+      in: query
+      required: false
+      description: 1-based page number. `(page - 1) * limit` may not exceed 10,000.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 10000
+        default: 1
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+  headers:
+    RequestId:
+      description: Request correlation UUID, accepted or generated by the backend.
+      schema:
+        type: string
+        format: uuid
+    AuthenticationCookies:
+      description: Session (HttpOnly) and CSRF cookies. Logout expires both cookies.
+      schema:
+        type: string
+  responses:
+    InvalidRequest:
+      description: Request body is invalid.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            data: null
+            meta: { requestId: 2f263f1b-65c2-42d2-bef8-f25cfcebed0d }
+            error: { code: INVALID_REQUEST, message: Request body is invalid. }
+    AuthenticationRequired:
+      description: Missing, expired, revoked, or ineligible session.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    AuthenticationFailed:
+      description: Credentials rejected; response is intentionally generic.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    OriginNotAllowed:
+      description: Request Origin does not match the configured frontend origin.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    AuthRateLimited:
+      description: Authentication rate limit exceeded; response includes Retry-After.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Retry-After:
+          description: Minimum seconds before retrying.
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    AuthRateLimitUnavailable:
+      description: Authentication rate-limit storage is unavailable.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    PayloadTooLarge:
+      description: JSON request payload exceeded the Express parser limit.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    InternalServerError:
+      description: Unexpected error; internal details are not returned.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    InvalidWorkspaceId:
+      description: Workspace path identifier is invalid.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    WorkspaceNotFound:
+      description: Active workspace not found.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    InvalidDealId:
+      description: Deal path identifier is invalid.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    DealNotFound:
+      description: Deal not found within the validated workspace and applicable mutation scope.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    DealReferenceConflict:
+      description: Deal code already exists in this workspace.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    InvalidDealTransition:
+      description: Requested deal status transition is not permitted by the current lifecycle.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    InvalidCommissionId:
+      description: Commission arrangement identifier is invalid.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    CommissionNotFound:
+      description: Commission arrangement was not found in the validated workspace.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+  schemas:
+    ObjectId:
+      type: string
+      pattern: '^[0-9a-fA-F]{24}$'
+      examples: [507f1f77bcf86cd799439011]
+    NullableObjectId:
+      anyOf:
+        - $ref: '#/components/schemas/ObjectId'
+        - type: 'null'
+    DateTimeOrNull:
+      anyOf:
+        - type: string
+          format: date-time
+        - type: 'null'
+    Meta:
+      type: object
+      additionalProperties: true
+      required: [requestId]
+      properties:
+        requestId:
+          type: string
+          format: uuid
+    Error:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        message:
+          type: string
+          description: Safe human-readable message; field-level validation details are not currently returned.
+    ErrorCode:
+      type: string
+      enum:
+        - AUTHENTICATION_REQUIRED
+        - AUTHENTICATION_FAILED
+        - AUTH_RATE_LIMITED
+        - AUTH_RATE_LIMIT_UNAVAILABLE
+        - CSRF_VALIDATION_FAILED
+        - DEAL_NOT_EDITABLE
+        - DEAL_NOT_FOUND
+        - DEAL_RECORD_SCOPE_DENIED
+        - DEAL_REFERENCE_CONFLICT
+        - DEAL_UPDATE_CONFLICT
+        - EMAIL_VERIFICATION_FAILED
+        - FORBIDDEN
+        - INTERNAL_SERVER_ERROR
+        - INVALID_COMMISSION_CURRENCY
+        - INVALID_COMMISSION_ID
+        - INVALID_COMMISSION_PARTICIPANT
+        - INVALID_COMMISSION_REQUEST
+        - INVALID_DEAL_ID
+        - INVALID_DEAL_LOSS_REASON
+        - INVALID_DEAL_REQUEST
+        - INVALID_DEAL_STATUS
+        - INVALID_DEAL_STATUS_TRANSITION
+        - INVALID_JSON
+        - INVALID_PAGINATION
+        - INVALID_REQUEST
+        - INVALID_WORKSPACE_ID
+        - INVALID_WORKSPACE_NAME
+        - NOT_FOUND
+        - ORIGIN_NOT_ALLOWED
+        - PASSWORD_RESET_FAILED
+        - PAYLOAD_TOO_LARGE
+        - TENANT_CONTEXT_REQUIRED
+        - WORKSPACE_ACCESS_DENIED
+        - WORKSPACE_NOT_FOUND
+        - COMMISSION_ALREADY_EXISTS
+        - COMMISSION_DEAL_NOT_ELIGIBLE
+        - COMMISSION_NOT_FOUND
+        - COMMISSION_ROUNDING_REQUIRED
+        - COMMISSION_SPLIT_TOTAL_MISMATCH
+        - COMMISSION_VERSION_CONFLICT
+        - INVALID_COMMISSION_TRANSITION
+      description: Stable machine-readable error identifiers currently emitted by registered endpoints.
+    ErrorEnvelope:
+      type: object
+      additionalProperties: false
+      required: [data, meta, error]
+      properties:
+        data:
+          type: 'null'
+        meta:
+          $ref: '#/components/schemas/Meta'
+        error:
+          $ref: '#/components/schemas/Error'
+    SuccessEnvelope:
+      type: object
+      additionalProperties: false
+      required: [data, meta, error]
+      properties:
+        data:
+          type: object
+          description: Operation-specific response payload.
+          additionalProperties: true
+        meta:
+          $ref: '#/components/schemas/Meta'
+        error:
+          type: 'null'
+    Pagination:
+      type: object
+      additionalProperties: false
+      required: [page, limit, total, totalPages]
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          minLength: 1
+          maxLength: 254
+          description: Trimmed and lowercased; server validation requires one @, non-empty sides, no whitespace/control characters, and at most 254 UTF-8 bytes. Malformed values result in generic authentication failure.
+        password:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          description: Server limit is 1–1,024 UTF-8 bytes.
+    TokenRequest:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{43}$'
+          description: Single-use, expiring 256-bit base64url token.
+    PasswordResetRequest:
+      type: object
+      additionalProperties: false
+      required: [token, newPassword]
+      properties:
+        token:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{43}$'
+          description: Single-use, expiring 256-bit base64url password-reset token.
+        newPassword:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          description: Server limit is 1–1,024 UTF-8 bytes.
+    AuthUser:
+      type: object
+      additionalProperties: false
+      required: [id, email]
+      properties:
+        id:
+          $ref: '#/components/schemas/ObjectId'
+        email:
+          type: string
+    LoginResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [user]
+              properties:
+                user:
+                  $ref: '#/components/schemas/AuthUser'
+    CurrentUserResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [user]
+              properties:
+                user:
+                  $ref: '#/components/schemas/AuthUser'
+    LogoutResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [loggedOut]
+              properties:
+                loggedOut:
+                  type: boolean
+                  const: true
+    EmailVerifiedResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [user]
+              properties:
+                user:
+                  type: object
+                  additionalProperties: false
+                  required: [id, emailVerifiedAt]
+                  properties:
+                    id:
+                      $ref: '#/components/schemas/ObjectId'
+                    emailVerifiedAt:
+                      type: string
+                      format: date-time
+    PasswordResetResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [reset]
+              properties:
+                reset:
+                  type: boolean
+                  const: true
+    Workspace:
+      type: object
+      additionalProperties: false
+      required: [id, name, status, createdAt, updatedAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/ObjectId'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        status:
+          type: string
+          const: active
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Membership:
+      type: object
+      additionalProperties: false
+      required: [id, role, status]
+      properties:
+        id:
+          $ref: '#/components/schemas/ObjectId'
+        role:
+          type: string
+          enum:
+            - brokerage_owner
+            - brokerage_admin
+            - team_manager
+            - agent
+            - finance_operations
+            - read_only_reviewer
+          description: Current accepted role identifiers; role-to-permission mappings are provisional engineering defaults.
+        status:
+          type: string
+          const: active
+    WorkspaceEntry:
+      type: object
+      additionalProperties: false
+      required: [workspace, membership]
+      properties:
+        workspace:
+          $ref: '#/components/schemas/Workspace'
+        membership:
+          $ref: '#/components/schemas/Membership'
+    CreateWorkspaceRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Trimmed server-side; control characters are rejected.
+    WorkspaceResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [workspace]
+              properties:
+                workspace:
+                  $ref: '#/components/schemas/Workspace'
+    CreateWorkspaceResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/WorkspaceEntry'
+    WorkspaceListResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [workspaces]
+              properties:
+                workspaces:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/WorkspaceEntry'
+    DealStatus:
+      type: string
+      enum: [prospecting, qualified, negotiation, closed, lost, archived]
+      description: Current implemented lifecycle identifiers; workspace-configurable stages and On Hold are not implemented.
+    DealStatusHistoryEntry:
+      type: object
+      additionalProperties: false
+      required: [fromStatus, toStatus, changedBy, changedAt, reason]
+      properties:
+        fromStatus:
+          anyOf:
+            - $ref: '#/components/schemas/DealStatus'
+            - type: 'null'
+        toStatus:
+          $ref: '#/components/schemas/DealStatus'
+        changedBy:
+          $ref: '#/components/schemas/NullableObjectId'
+        changedAt:
+          $ref: '#/components/schemas/DateTimeOrNull'
+        reason:
+          anyOf:
+            - type: string
+              maxLength: 1000
+            - type: 'null'
+          description: Null for legacy entries and transitions without a reason; Lost transitions store the required reason.
+    Deal:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - workspaceId
+        - dealCode
+        - title
+        - propertyReference
+        - propertyAddress
+        - transactionType
+        - clientName
+        - assignedAgentId
+        - expectedCloseDate
+        - closedAt
+        - status
+        - statusHistory
+        - archivedAt
+        - archivedBy
+        - source
+        - notes
+        - createdBy
+        - updatedBy
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          $ref: '#/components/schemas/ObjectId'
+        workspaceId:
+          $ref: '#/components/schemas/ObjectId'
+        dealCode:
+          type: string
+          minLength: 1
+          maxLength: 50
+          pattern: '^[A-Z0-9][A-Z0-9._/-]{0,49}$'
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        propertyReference:
+          type: [string, 'null']
+          maxLength: 100
+        propertyAddress:
+          type: [string, 'null']
+          maxLength: 500
+        transactionType:
+          type: [string, 'null']
+          maxLength: 80
+        clientName:
+          type: [string, 'null']
+          maxLength: 160
+        assignedAgentId:
+          $ref: '#/components/schemas/NullableObjectId'
+        expectedCloseDate:
+          $ref: '#/components/schemas/DateTimeOrNull'
+        closedAt:
+          $ref: '#/components/schemas/DateTimeOrNull'
+        status:
+          $ref: '#/components/schemas/DealStatus'
+        statusHistory:
+          type: array
+          items:
+            $ref: '#/components/schemas/DealStatusHistoryEntry'
+        archivedAt:
+          $ref: '#/components/schemas/DateTimeOrNull'
+        archivedBy:
+          $ref: '#/components/schemas/NullableObjectId'
+        source:
+          type: [string, 'null']
+          maxLength: 100
+        notes:
+          type: [string, 'null']
+          maxLength: 4000
+        createdBy:
+          $ref: '#/components/schemas/NullableObjectId'
+        updatedBy:
+          $ref: '#/components/schemas/NullableObjectId'
+        createdAt:
+          $ref: '#/components/schemas/DateTimeOrNull'
+        updatedAt:
+          $ref: '#/components/schemas/DateTimeOrNull'
+    CreateDealRequest:
+      type: object
+      additionalProperties: false
+      required: [dealCode, title]
+      properties:
+        dealCode:
+          type: string
+          minLength: 1
+          maxLength: 50
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._/-]{0,49}$'
+          description: Trimmed and uppercased before storage; unique within workspace.
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        propertyReference:
+          type: [string, 'null']
+          maxLength: 100
+        propertyAddress:
+          type: [string, 'null']
+          maxLength: 500
+        transactionType:
+          type: [string, 'null']
+          maxLength: 80
+        clientName:
+          type: [string, 'null']
+          maxLength: 160
+        assignedAgentId:
+          $ref: '#/components/schemas/NullableObjectId'
+        expectedCloseDate:
+          anyOf:
+            - type: string
+              format: date
+            - type: string
+              format: date-time
+            - type: 'null'
+        source:
+          type: [string, 'null']
+          maxLength: 100
+        notes:
+          type: [string, 'null']
+          maxLength: 4000
+    UpdateDealRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        propertyReference:
+          type: [string, 'null']
+          maxLength: 100
+        propertyAddress:
+          type: [string, 'null']
+          maxLength: 500
+        transactionType:
+          type: [string, 'null']
+          maxLength: 80
+        clientName:
+          type: [string, 'null']
+          maxLength: 160
+        assignedAgentId:
+          $ref: '#/components/schemas/NullableObjectId'
+        expectedCloseDate:
+          anyOf:
+            - type: string
+              format: date
+            - type: string
+              format: date-time
+            - type: 'null'
+        source:
+          type: [string, 'null']
+          maxLength: 100
+        notes:
+          type: [string, 'null']
+          maxLength: 4000
+    ChangeDealStatusRequest:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          $ref: '#/components/schemas/DealStatus'
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          pattern: '^\S(?:[\s\S]*\S)?$'
+          description: Required for status=lost; if supplied for another status it must also be non-empty, within limit, and contain no control characters. Whitespace-only values and values with control characters are rejected after trimming.
+      allOf:
+        - if:
+            properties:
+              status:
+                const: lost
+            required: [status]
+          then:
+            required: [reason]
+    DealResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [deal]
+              properties:
+                deal:
+                  $ref: '#/components/schemas/Deal'
+    DealListResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [deals, pagination]
+              properties:
+                deals:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/Deal'
+                pagination:
+                  $ref: '#/components/schemas/Pagination'
+    CommissionStatus:
+      type: string
+      enum: [provisional, confirmed, superseded]
+    CommissionStatusHistoryEntry:
+      type: object
+      additionalProperties: false
+      required: [fromStatus, toStatus, changedBy, changedAt]
+      properties:
+        fromStatus:
+          anyOf:
+            - $ref: '#/components/schemas/CommissionStatus'
+            - type: 'null'
+        toStatus:
+          $ref: '#/components/schemas/CommissionStatus'
+        changedBy:
+          $ref: '#/components/schemas/NullableObjectId'
+        changedAt:
+          $ref: '#/components/schemas/DateTimeOrNull'
+    CommissionSplit:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [userId, membershipId, amount]
+          properties:
+            userId:
+              $ref: '#/components/schemas/ObjectId'
+            membershipId:
+              $ref: '#/components/schemas/ObjectId'
+            amount:
+              $ref: '#/components/schemas/Money'
+        - type: object
+          additionalProperties: false
+          required: [userId, membershipId, percentage]
+          properties:
+            userId:
+              $ref: '#/components/schemas/ObjectId'
+            membershipId:
+              $ref: '#/components/schemas/ObjectId'
+            percentage:
+              $ref: '#/components/schemas/DecimalString'
+      description: Exactly one money or percentage split value is returned according to splitMethod.
+    CommissionArrangement:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - versionId
+        - workspaceId
+        - dealId
+        - version
+        - isCurrent
+        - previousVersionId
+        - supersededBy
+        - status
+        - method
+        - amount
+        - currency
+        - baseDescription
+        - baseAmount
+        - rate
+        - splitMethod
+        - splits
+        - amendmentReason
+        - confirmedAt
+        - confirmedBy
+        - supersededAt
+        - statusHistory
+        - createdBy
+        - updatedBy
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          $ref: '#/components/schemas/ObjectId'
+        versionId:
+          $ref: '#/components/schemas/ObjectId'
+        workspaceId:
+          $ref: '#/components/schemas/ObjectId'
+        dealId:
+          $ref: '#/components/schemas/ObjectId'
+        version:
+          type: integer
+          minimum: 1
+        isCurrent:
+          type: boolean
+        previousVersionId:
+          $ref: '#/components/schemas/NullableObjectId'
+        supersededBy:
+          $ref: '#/components/schemas/NullableObjectId'
+        status:
+          $ref: '#/components/schemas/CommissionStatus'
+        method:
+          type: string
+          enum: [fixed, percentage]
+        amount:
+          $ref: '#/components/schemas/Money'
+        currency:
+          type: string
+          const: INR
+        baseDescription:
+          type: [string, 'null']
+          maxLength: 160
+        baseAmount:
+          $ref: '#/components/schemas/MoneyOrNull'
+        rate:
+          $ref: '#/components/schemas/DecimalStringOrNull'
+        splitMethod:
+          type: [string, 'null']
+          enum: [fixed_amount, percentage, null]
+        splits:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/CommissionSplit'
+        amendmentReason:
+          type: [string, 'null']
+          maxLength: 1000
+        confirmedAt:
+          $ref: '#/components/schemas/DateTimeOrNull'
+        confirmedBy:
+          $ref: '#/components/schemas/NullableObjectId'
+        supersededAt:
+          $ref: '#/components/schemas/DateTimeOrNull'
+        statusHistory:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommissionStatusHistoryEntry'
+        createdBy:
+          $ref: '#/components/schemas/NullableObjectId'
+        updatedBy:
+          $ref: '#/components/schemas/NullableObjectId'
+        createdAt:
+          $ref: '#/components/schemas/DateTimeOrNull'
+        updatedAt:
+          $ref: '#/components/schemas/DateTimeOrNull'
+    DecimalString:
+      type: string
+      pattern: '^-?(?:0|[1-9]\d*)(?:\.\d+)?$'
+      description: Decimal value serialized as a string to avoid JSON floating-point precision loss.
+    DecimalStringOrNull:
+      anyOf:
+        - $ref: '#/components/schemas/DecimalString'
+        - type: 'null'
+    Money:
+      type: string
+      pattern: '^(?:0|[1-9]\d{0,31})\.\d{2}$'
+      description: Positive INR amount represented as a decimal string with two paise digits.
+      examples: ['1250.00']
+    MoneyInput:
+      type: string
+      maxLength: 35
+      pattern: '^(?:0|[1-9]\d{0,31})(?:\.\d{1,2})?$'
+      description: Positive INR amount input; one or two fractional digits may be supplied. Zero is rejected by service validation.
+    Percentage:
+      type: string
+      maxLength: 35
+      pattern: '^(?:0|[1-9]\d{0,15})(?:\.\d{1,18})?$'
+      description: Positive percentage decimal string; at most 16 integer and 18 fractional digits. Zero is rejected by service validation.
+    MoneyOrNull:
+      anyOf:
+        - $ref: '#/components/schemas/Money'
+        - type: 'null'
+    SplitInput:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [userId, amount]
+          properties:
+            userId:
+              $ref: '#/components/schemas/ObjectId'
+            amount:
+              $ref: '#/components/schemas/MoneyInput'
+        - type: object
+          additionalProperties: false
+          required: [userId, percentage]
+          properties:
+            userId:
+              $ref: '#/components/schemas/ObjectId'
+            percentage:
+              $ref: '#/components/schemas/Percentage'
+      description: Each split must contain userId and exactly one amount or percentage, matching splitMethod.
+    CommissionTerms:
+      type: object
+      required: [method, currency]
+      properties:
+        method:
+          type: string
+          enum: [fixed, percentage]
+        currency:
+          type: string
+          const: INR
+        amount:
+          $ref: '#/components/schemas/MoneyInput'
+        baseDescription:
+          type: string
+          minLength: 1
+          maxLength: 160
+        baseAmount:
+          $ref: '#/components/schemas/MoneyInput'
+        rate:
+          $ref: '#/components/schemas/Percentage'
+        splitMethod:
+          type: [string, 'null']
+          enum: [fixed_amount, percentage, null]
+        splits:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/SplitInput'
+      allOf:
+        - if:
+            properties:
+              method:
+                const: fixed
+            required: [method]
+          then:
+            required: [amount]
+            not:
+              anyOf:
+                - required: [baseDescription]
+                - required: [baseAmount]
+                - required: [rate]
+        - if:
+            properties:
+              method:
+                const: percentage
+            required: [method]
+          then:
+            required: [baseDescription, baseAmount, rate]
+            not:
+              required: [amount]
+      description: |
+        Fixed terms require amount and forbid percentage-base fields.
+        Percentage terms require baseDescription, baseAmount, and rate and
+        forbid amount. Currency is INR only. Split method is omitted/null when
+        splits are empty; non-empty splits require splitMethod and unique
+        active workspace members. Percentage results that cannot be represented
+        in exact paise are rejected.
+    CommissionTermsRequest:
+      type: object
+      additionalProperties: false
+      required: [method, currency]
+      properties:
+        method:
+          type: string
+          enum: [fixed, percentage]
+        currency:
+          type: string
+          const: INR
+        amount:
+          $ref: '#/components/schemas/MoneyInput'
+        baseDescription:
+          type: string
+          minLength: 1
+          maxLength: 160
+        baseAmount:
+          $ref: '#/components/schemas/MoneyInput'
+        rate:
+          $ref: '#/components/schemas/Percentage'
+        splitMethod:
+          type: [string, 'null']
+          enum: [fixed_amount, percentage, null]
+        splits:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/SplitInput'
+      allOf:
+        - if:
+            properties:
+              method:
+                const: fixed
+            required: [method]
+          then:
+            required: [amount]
+            not:
+              anyOf:
+                - required: [baseDescription]
+                - required: [baseAmount]
+                - required: [rate]
+        - if:
+            properties:
+              method:
+                const: percentage
+            required: [method]
+          then:
+            required: [baseDescription, baseAmount, rate]
+            not:
+              required: [amount]
+      description: |
+        Fixed terms require amount and forbid percentage-base fields.
+        Percentage terms require baseDescription, baseAmount, and rate and
+        forbid amount. Currency is INR only. Split method is omitted/null when
+        splits are empty; non-empty splits require splitMethod and unique
+        active workspace members. Percentage results that cannot be represented
+        in exact paise are rejected. Unknown properties are rejected.
+    AmendCommissionRequest:
+      type: object
+      additionalProperties: false
+      required: [method, currency, expectedVersion, reason]
+      properties:
+        method:
+          type: string
+          enum: [fixed, percentage]
+        currency:
+          type: string
+          const: INR
+        amount:
+          $ref: '#/components/schemas/MoneyInput'
+        baseDescription:
+          type: string
+          minLength: 1
+          maxLength: 160
+        baseAmount:
+          $ref: '#/components/schemas/MoneyInput'
+        rate:
+          $ref: '#/components/schemas/Percentage'
+        splitMethod:
+          type: [string, 'null']
+          enum: [fixed_amount, percentage, null]
+        splits:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/SplitInput'
+        expectedVersion:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          pattern: '^\S(?:[\s\S]*\S)?$'
+          description: Required non-empty amendment reason; whitespace-only values and control characters are rejected.
+      allOf:
+        - if:
+            properties:
+              method:
+                const: fixed
+            required: [method]
+          then:
+            required: [amount]
+            not:
+              anyOf:
+                - required: [baseDescription]
+                - required: [baseAmount]
+                - required: [rate]
+        - if:
+            properties:
+              method:
+                const: percentage
+            required: [method]
+          then:
+            required: [baseDescription, baseAmount, rate]
+            not:
+              required: [amount]
+      description: Complete replacement terms plus optimistic version and amendment reason. Unknown properties are rejected.
+    ConfirmCommissionRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion]
+      properties:
+        expectedVersion:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+    CommissionResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [commission]
+              properties:
+                commission:
+                  $ref: '#/components/schemas/CommissionArrangement'
+    CommissionListResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [commissions, pagination]
+              properties:
+                commissions:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/CommissionArrangement'
+                pagination:
+                  $ref: '#/components/schemas/Pagination'
+    CommissionVersionsResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [versions, pagination]
+              properties:
+                versions:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/CommissionArrangement'
+                pagination:
+                  $ref: '#/components/schemas/Pagination'
+x-prd-v2-implementation-status:
+  documented: true
+  implemented-domains: [health, authentication, workspaces, deals, commissions]
+  not-implemented-representative-domains:
+    - registration
+    - forgot-password-delivery
+    - workspace-settings
+    - invitations
+    - membership-management
+    - payments
+    - expenses
+    - documents
+    - reports
+    - platform-administration
+  note: These PRD domains are intentionally not listed as API paths because the current backend does not register them.

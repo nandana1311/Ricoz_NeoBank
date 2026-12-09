@@ -1,6 +1,5 @@
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const COOKIE_PATH = '/';
-const SAME_SITE = 'Lax';
 
 function getAuthenticationCookieSettings(frontendUrl, nodeEnv) {
   if (typeof frontendUrl !== 'string' || frontendUrl.length === 0) {
@@ -75,7 +74,8 @@ function readCookie(req, name) {
 }
 
 function serializeCookie(name, value, { httpOnly, secure, maxAge, expired }) {
-  const parts = [`${name}=${value}`, `Path=${COOKIE_PATH}`, `SameSite=${SAME_SITE}`];
+  const sameSite = secure ? 'None' : 'Lax';
+  const parts = [`${name}=${value}`, `Path=${COOKIE_PATH}`, `SameSite=${sameSite}`];
   if (httpOnly) {
     parts.push('HttpOnly');
   }
