@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { useWorkspace } from "@/components/workspace-provider";
+import { PERMISSIONS, hasPermission } from "@/lib/permissions.mjs";
 import { ApiClientError } from "@/lib/api-client.mjs";
 import type {
   CreateDealInput,
@@ -533,15 +534,6 @@ function DealDetails({
   );
 }
 
-function isWorkspaceEditor(role: string | undefined): boolean {
-  return [
-    "brokerage_owner",
-    "brokerage_admin",
-    "team_manager",
-    "agent",
-  ].includes(role || "");
-}
-
 export function DealsPage() {
   const {
     status: authStatus,
@@ -695,10 +687,8 @@ function DealsWorkspace({
   const listRequestId = useRef(0);
   const detailRequestId = useRef(0);
   const mutationRequestId = useRef(0);
-  const canEdit = isWorkspaceEditor(membershipRole);
-  const canArchive =
-    membershipRole === "brokerage_owner" ||
-    membershipRole === "brokerage_admin";
+  const canEdit = hasPermission(membershipRole, PERMISSIONS.DEALS_UPDATE);
+  const canArchive = hasPermission(membershipRole, PERMISSIONS.DEALS_ARCHIVE);
   const isMutating = isCreating || isUpdating || isChangingStatus;
 
   useEffect(
