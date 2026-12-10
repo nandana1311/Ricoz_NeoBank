@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AuthHeader } from "@/components/auth-header";
-import { AppNavigation } from "@/components/app-navigation";
+import { WorkspaceFrame } from "@/components/workspace-frame";
 
 type AppShellProps = Readonly<{
   children: ReactNode;
@@ -20,10 +20,9 @@ export function AppShell({ children }: AppShellProps) {
         <span className="header-context">
           Real estate finance, organized.
         </span>
-        <AppNavigation />
         <AuthHeader />
       </header>
-      <main className="site-main">{children}</main>
+      <WorkspaceFrame>{children}</WorkspaceFrame>
       <footer className="site-footer">
         <p>Ricoz Idea 33</p>
         <p>India-first real estate finance workspace</p>
