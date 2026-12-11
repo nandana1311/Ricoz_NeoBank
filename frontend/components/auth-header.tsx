@@ -48,16 +48,20 @@ export function AuthHeader() {
             {logoutError}
           </span>
         )}
-        <button
+        {process.env.NEXT_PUBLIC_DEMO_MODE !== "true" && <button
           className="header-action"
           disabled={isSigningOut}
           onClick={() => void signOut()}
           type="button"
         >
           {isSigningOut ? "Signing out…" : "Sign out"}
-        </button>
+        </button>}
       </div>
     );
+  }
+
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") {
+    return <span className="header-auth-status">Founder demo</span>;
   }
 
   return (
