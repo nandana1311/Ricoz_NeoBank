@@ -785,7 +785,7 @@ test('clears production cookies using the same secure host-only attributes', asy
 });
 
 
-test("public demo endpoint issues a session only for a verified read-only demo account", async () => {
+test("public demo endpoint issues a session only for a verified admin demo account", async () => {
   const demoUser = {
     _id: "demo-user-123",
     emailNormalized: "demo@example.com",
@@ -806,7 +806,7 @@ test("public demo endpoint issues a session only for a verified read-only demo a
     membershipModel: {
       findOne: (filter) => ({
         select: async () =>
-          filter.role === "read_only_reviewer"
+          filter.role === "brokerage_admin"
             ? { _id: "membership-123" }
             : null,
       }),
