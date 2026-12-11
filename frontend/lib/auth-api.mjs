@@ -51,6 +51,9 @@ export function createAuthApi(client = apiClient) {
       }
     },
     getCurrentUser,
+    async startDemoSession() {
+      await client.post("/auth/demo", {});
+    },
     async logout() {
       await client.post("/auth/logout", {});
     },
