@@ -257,7 +257,12 @@ function createAuthRouter({
       status: 'active',
       role: 'read_only_reviewer',
     }).select('_id');
-    if (!readOnlyMembership) {
+    const otherActiveMembership = await membershipModel.findOne({
+      userId: demoUser._id,
+      status: 'active',
+      role: { $ne: 'read_only_reviewer' },
+    }).select('_id');
+    if (!readOnlyMembership || otherActiveMembership) {
       throw new ApiError(503, 'DEMO_NOT_CONFIGURED', 'The demo is not configured.');
     }
 
