@@ -803,8 +803,11 @@ test("public demo endpoint issues a session only for a verified read-only demo a
       }),
     },
     membershipModel: {
-      findOne: () => ({
-        select: async () => ({ _id: "membership-123" }),
+      findOne: (filter) => ({
+        select: async () =>
+          filter.role === "read_only_reviewer"
+            ? { _id: "membership-123" }
+            : null,
       }),
     },
   };
