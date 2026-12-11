@@ -191,3 +191,18 @@ test("login, session lookup and logout keep the cookie session in the browser", 
     csrfToken,
   );
 });
+
+
+test("public demo session uses the dedicated demo endpoint without credentials", async () => {
+  const calls = [];
+  const authApi = createAuthApi({
+    post: async (path, body) => {
+      calls.push({ path, body });
+      return { user };
+    },
+    request: async () => ({ user }),
+  });
+
+  await authApi.startDemoSession();
+  assert.deepEqual(calls, [{ path: "/auth/demo", body: {} }]);
+});
