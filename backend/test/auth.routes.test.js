@@ -783,3 +783,55 @@ test('clears production cookies using the same secure host-only attributes', asy
     },
   );
 });
+
+
+test("public demo endpoint issues a session only for a verified read-only demo account", async () => {
+  const demoUser = {
+    _id: "demo-user-123",
+    emailNormalized: "demo@example.com",
+    status: "active",
+    emailVerifiedAt: new Date("2026-12-01T10:00:00.000Z"),
+  };
+  const services = {
+    ...makeServices(),
+    nodeEnv: "production",
+    demoModeEnabled: true,
+    demoUserEmail: "demo@example.com",
+    userModel: {
+      findOne: () => ({
+        select: async () => demoUser,
+      }),
+    },
+    membershipModel: {
+      findOne: () => ({
+        select: async () => ({ _id: "membership-123" }),
+      }),
+    },
+  };
+
+  await withServer(services, async (baseUrl) => {
+    const response = await postJson(baseUrl, "/demo", {});
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.deepEqual(body.data, {
+      user: { id: "demo-user-123", email: "demo@example.com" },
+    });
+    assert.match(response.headers.get("set-cookie") || "", /ricoz_session/);
+  });
+});
+
+test("public demo endpoint is unavailable unless explicitly enabled in production", async () => {
+  const services = {
+    ...makeServices(),
+    nodeEnv: "production",
+    demoModeEnabled: false,
+    demoUserEmail: "demo@example.com",
+    userModel: { findOne: () => ({ select: async () => null }) },
+    membershipModel: { findOne: () => ({ select: async () => null }) },
+  };
+
+  await withServer(services, async (baseUrl) => {
+    const response = await postJson(baseUrl, "/demo", {});
+    assert.equal(response.status, 404);
+  });
+});
