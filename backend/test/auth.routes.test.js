@@ -814,7 +814,7 @@ test("public demo endpoint issues a session only for a verified read-only demo a
   };
 
   await withServer(services, async (baseUrl) => {
-    const response = await postJson(baseUrl, "/demo", {});
+    const response = await postJson(baseUrl, "/demo", {}, PRODUCTION_FRONTEND_URL);
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.deepEqual(body.data, {
