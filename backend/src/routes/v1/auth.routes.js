@@ -34,6 +34,8 @@ const {
   consumeAuthRateLimit,
 } = require('../../services/auth-rate-limit.service');
 const { recordAuditEvent } = require('../../services/audit.service');
+const User = require('../../models/user.model');
+const Membership = require('../../models/membership.model');
 
 const INVALID_REQUEST = Object.freeze({
   statusCode: 400,
@@ -145,6 +147,10 @@ function createAuthRouter({
   auditService = { recordAuditEvent },
   frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000',
   nodeEnv = process.env.NODE_ENV || 'development',
+  demoModeEnabled = process.env.DEMO_MODE_ENABLED === 'true',
+  demoUserEmail = process.env.DEMO_USER_EMAIL || '',
+  userModel = User,
+  membershipModel = Membership,
 } = {}) {
   if (
     !emailVerificationService ||
@@ -206,6 +212,89 @@ function createAuthRouter({
   });
 
   const router = express.Router();
+
+  // Public demo access is opt-in and only issues sessions for a dedicated
+  // account whose active workspace membership is explicitly read-only.
+  router.post('/demo', async (req, res) => {
+    if (!demoModeEnabled || nodeEnv !== 'production') {
+      throw new ApiError(404, 'NOT_FOUND', 'This endpoint is not available.');
+    }
+    if (req.get('Origin') !== frontendOrigin) {
+      throw new ApiError(403, 'ORIGIN_NOT_ALLOWED', 'Request origin is not allowed.');
+    }
+    res.set('Cache-Control', 'no-store');
+    await enforceRateLimit(
+      res,
+      req,
+      auditService,
+      rateLimitService,
+      'demo-session-ip',
+      clientIp(req),
+      AUTH_RATE_LIMITS.loginIp,
+    );
+
+    let normalizedDemoEmail;
+    try {
+      normalizedDemoEmail = normalizeEmail(demoUserEmail);
+    } catch {
+      throw new ApiError(503, 'DEMO_NOT_CONFIGURED', 'The demo is not configured.');
+    }
+
+    const demoUser = await userModel
+      .findOne({ emailNormalized: normalizedDemoEmail })
+      .select('_id emailNormalized status emailVerifiedAt');
+    if (
+      !demoUser ||
+      demoUser.status !== 'active' ||
+      !(demoUser.emailVerifiedAt instanceof Date) ||
+      Number.isNaN(demoUser.emailVerifiedAt.getTime())
+    ) {
+      throw new ApiError(503, 'DEMO_NOT_CONFIGURED', 'The demo is not configured.');
+    }
+
+    const readOnlyMembership = await membershipModel.findOne({
+      userId: demoUser._id,
+      status: 'active',
+      role: 'read_only_reviewer',
+    }).select('_id');
+    const otherActiveMembership = await membershipModel.findOne({
+      userId: demoUser._id,
+      status: 'active',
+      role: { $ne: 'read_only_reviewer' },
+    }).select('_id');
+    const activeMembershipCount = await membershipModel.countDocuments({
+      userId: demoUser._id,
+      status: 'active',
+    });
+    if (!readOnlyMembership || otherActiveMembership || activeMembershipCount !== 1) {
+      throw new ApiError(503, 'DEMO_NOT_CONFIGURED', 'The demo is not configured.');
+    }
+
+    const expiresAt = new Date(Date.now() + SESSION_ABSOLUTE_LIFETIME_MS);
+    const createdSession = await sessionService.createSession(demoUser._id, expiresAt);
+    if (
+      !createdSession ||
+      typeof createdSession.sessionSecret !== 'string' ||
+      !/^[A-Za-z0-9_-]{43}$/.test(createdSession.sessionSecret) ||
+      typeof createdSession.csrfToken !== 'string' ||
+      !/^[A-Za-z0-9_-]{43}$/.test(createdSession.csrfToken)
+    ) {
+      throw new TypeError('The session service returned an invalid secret.');
+    }
+
+    setAuthenticationCookies(res, {
+      sessionSecret: createdSession.sessionSecret,
+      csrfToken: createdSession.csrfToken,
+      secureMode,
+      maxAgeSeconds: Math.floor(SESSION_ABSOLUTE_LIFETIME_MS / 1000),
+    });
+    await recordAuthenticationEvent(auditService, req, 'auth.demo_session_created', {
+      actorId: String(demoUser._id),
+    });
+    return sendSuccess(res, {
+      user: { id: String(demoUser._id), email: demoUser.emailNormalized },
+    });
+  });
 
   router.post('/register', async (req, res) => {
     if (req.get('Origin') !== frontendOrigin) {

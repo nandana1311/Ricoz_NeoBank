@@ -64,7 +64,19 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
     setSessionError(null);
 
     try {
-      const currentUser = await authApi.getCurrentUser();
+      let currentUser;
+      try {
+        currentUser = await authApi.getCurrentUser();
+      } catch (error) {
+        if (
+          process.env.NEXT_PUBLIC_DEMO_MODE !== "true" ||
+          !isUnauthenticated(error)
+        ) {
+          throw error;
+        }
+        await authApi.startDemoSession();
+        currentUser = await authApi.getCurrentUser();
+      }
       if (operationId.current !== currentOperation) {
         return;
       }
