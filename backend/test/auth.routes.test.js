@@ -794,6 +794,7 @@ test("public demo endpoint issues a session only for a verified read-only demo a
   };
   const services = {
     ...makeServices(),
+    frontendUrl: PRODUCTION_FRONTEND_URL,
     nodeEnv: "production",
     demoModeEnabled: true,
     demoUserEmail: "demo@example.com",
@@ -826,6 +827,7 @@ test("public demo endpoint issues a session only for a verified read-only demo a
 test("public demo endpoint is unavailable unless explicitly enabled in production", async () => {
   const services = {
     ...makeServices(),
+    frontendUrl: PRODUCTION_FRONTEND_URL,
     nodeEnv: "production",
     demoModeEnabled: false,
     demoUserEmail: "demo@example.com",
