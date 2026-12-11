@@ -810,6 +810,7 @@ test("public demo endpoint issues a session only for a verified read-only demo a
             ? { _id: "membership-123" }
             : null,
       }),
+      countDocuments: async () => 1,
     },
   };
 
