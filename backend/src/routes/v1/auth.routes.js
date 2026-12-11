@@ -214,7 +214,7 @@ function createAuthRouter({
   const router = express.Router();
 
   // Public demo access is opt-in and only issues sessions for a dedicated
-  // account whose active workspace membership is explicitly read-only.
+  // account whose only active workspace membership grants demo workspace administration.
   router.post('/demo', async (req, res) => {
     if (!demoModeEnabled || nodeEnv !== 'production') {
       throw new ApiError(404, 'NOT_FOUND', 'This endpoint is not available.');
@@ -252,21 +252,21 @@ function createAuthRouter({
       throw new ApiError(503, 'DEMO_NOT_CONFIGURED', 'The demo is not configured.');
     }
 
-    const readOnlyMembership = await membershipModel.findOne({
+    const demoAdminMembership = await membershipModel.findOne({
       userId: demoUser._id,
       status: 'active',
-      role: 'read_only_reviewer',
+      role: 'brokerage_admin',
     }).select('_id');
     const otherActiveMembership = await membershipModel.findOne({
       userId: demoUser._id,
       status: 'active',
-      role: { $ne: 'read_only_reviewer' },
+      role: { $ne: 'brokerage_admin' },
     }).select('_id');
     const activeMembershipCount = await membershipModel.countDocuments({
       userId: demoUser._id,
       status: 'active',
     });
-    if (!readOnlyMembership || otherActiveMembership || activeMembershipCount !== 1) {
+    if (!demoAdminMembership || otherActiveMembership || activeMembershipCount !== 1) {
       throw new ApiError(503, 'DEMO_NOT_CONFIGURED', 'The demo is not configured.');
     }
 
