@@ -231,36 +231,42 @@ test('creates a session with explicit expiry and persists only secret hashes', a
 });
 
 test('requires a valid future expiry and an eligible existing user', async () => {
-  const model = createMockSessionModel();
-  const service = createService(model);
+  const originalNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  try {
+    const model = createMockSessionModel();
+    const service = createService(model);
 
-  await assert.rejects(service.createSession(USER_ID), TypeError);
-  await assert.rejects(
-    service.createSession(USER_ID, new Date('invalid')),
-    TypeError,
-  );
-  await assert.rejects(
-    service.createSession(USER_ID, new Date(NOW.getTime())),
-    RangeError,
-  );
-  assert.equal(model.calls.createFields, null);
-
-  for (const user of [
-    null,
-    makeEligibleUser({ status: 'suspended' }),
-    makeEligibleUser({ emailVerifiedAt: null }),
-  ]) {
-    const userModel = createMockUserModel(user);
-    const failingModel = createMockSessionModel();
-    const failingService = createService(failingModel, userModel);
-
+    await assert.rejects(service.createSession(USER_ID), TypeError);
     await assert.rejects(
-      failingService.createSession(USER_ID, EXPIRY),
-      (error) =>
-        error.code === 'SESSION_CREATION_FAILED' &&
-        error.message === 'Session could not be created.',
+      service.createSession(USER_ID, new Date('invalid')),
+      TypeError,
     );
-    assert.equal(failingModel.calls.createFields, null);
+    await assert.rejects(
+      service.createSession(USER_ID, new Date(NOW.getTime())),
+      RangeError,
+    );
+    assert.equal(model.calls.createFields, null);
+
+    for (const user of [
+      null,
+      makeEligibleUser({ status: 'suspended' }),
+      makeEligibleUser({ emailVerifiedAt: null }),
+    ]) {
+      const userModel = createMockUserModel(user);
+      const failingModel = createMockSessionModel();
+      const failingService = createService(failingModel, userModel);
+
+      await assert.rejects(
+        failingService.createSession(USER_ID, EXPIRY),
+        (error) =>
+          error.code === 'SESSION_CREATION_FAILED' &&
+          error.message === 'Session could not be created.',
+      );
+      assert.equal(failingModel.calls.createFields, null);
+    }
+  } finally {
+    process.env.NODE_ENV = originalNodeEnv;
   }
 });
 

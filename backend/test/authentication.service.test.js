@@ -109,15 +109,60 @@ test('unknown email and incorrect password produce the same safe failure', async
   assert.deepEqual(unknownEmailFailure, wrongPasswordFailure);
 });
 
-test('rejects unverified accounts with the generic authentication failure', async () => {
+test('rejects unverified accounts in production with the generic authentication failure', async () => {
   const { service } = makeService(makeUser({ emailVerifiedAt: null }));
 
-  await captureAuthenticationFailure(
-    service.authenticateCredentials({
+  const originalNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  try {
+    await captureAuthenticationFailure(
+      service.authenticateCredentials({
+        email: 'person@example.com',
+        password: PASSWORD,
+      }),
+    );
+  } finally {
+    process.env.NODE_ENV = originalNodeEnv;
+  }
+});
+
+test('allows unverified active accounts to sign in in development', async () => {
+  const { service } = makeService(makeUser({ emailVerifiedAt: null }));
+
+  const originalNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'development';
+  try {
+    const result = await service.authenticateCredentials({
       email: 'person@example.com',
       password: PASSWORD,
-    }),
-  );
+    });
+
+    assert.deepEqual(result, {
+      user: {
+        id: 'user-123',
+        emailNormalized: 'person@example.com',
+      },
+    });
+  } finally {
+    process.env.NODE_ENV = originalNodeEnv;
+  }
+});
+
+test('enforces email verification in production even with valid credentials', async () => {
+  const { service } = makeService(makeUser({ emailVerifiedAt: null }));
+
+  const originalNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  try {
+    await captureAuthenticationFailure(
+      service.authenticateCredentials({
+        email: 'person@example.com',
+        password: PASSWORD,
+      }),
+    );
+  } finally {
+    process.env.NODE_ENV = originalNodeEnv;
+  }
 });
 
 test('rejects suspended and otherwise non-active accounts', async () => {
