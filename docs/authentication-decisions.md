@@ -27,7 +27,7 @@ In this document:
 
 | Area | Current decision | PRD status | Trade-off / remaining scope |
 |---|---|---|---|---|
-| Registration | Still open; prior independent-agent/single-user plus brokerage-invitation approach remains a proposal only. No registration route was added. | Registration/invitation is MVP scope; launch mode is open (§§8, 10–11). | Requires workspace, inviter, and membership rules. |
+| Registration | Public self-registration; verified users can create a new workspace; joining an existing brokerage requires invitation. Implementation pending. | Registration/invitation is MVP scope; launch mode is open (§§8, 10–11). | Requires workspace, inviter, and membership rules. |
 | Email verification | Required before login/session issuance and protected access, using existing eligibility checks. No email provider/delivery is selected. | Unverified users cannot access protected data (§10). | A verified address is required; delivery remains separate. |
 | Login | Normalized email + password; generic `401` for invalid, unknown, unverified, inactive, or suspended accounts. | Authentication required; method is open (§§10, 37). | Reuses the existing credential service; password guessing is bounded by the shared limiter. |
 | Sessions | 12-hour absolute expiry, 30-minute inactivity timeout, no sliding absolute renewal; server checks expiry, revocation, activity, and current account eligibility. | Expiry handling is required; values are open (§§10, 37). | Idle activity requires a database touch; session creation/revocation still has a documented race. |
@@ -44,29 +44,17 @@ the numeric thresholds/lifetimes or the cookie and CSRF details.
 
 ## 1. Account registration and invitation-led onboarding
 
-- **Decision required:** Choose whether users may self-register, whether
-  onboarding is invitation-only, and which workspace types (brokerage or
-  solo-agent) can be created or joined at launch. Define invitation lifetime,
-  revocation, and acceptance rules.
+- **Decision selected 2026-12-09:** Enable public self-registration. After email verification, users may create an independent-agent workspace or a new brokerage workspace. Joining an existing brokerage requires a valid invitation. Public registration never grants access to an existing workspace.
 - **PRD explicitly confirms:** Account registration/invitation and workspace
   onboarding are MVP capabilities. The PRD analysis leaves self-registration
   and the solo-agent versus brokerage launch model open. Invitation tokens are
   to be stored hashed; expired or revoked invitations must fail. Workspace
   ownership transfer requires confirmation and audit.
-- **Recommended MVP default (unapproved):** Allow independent-agent
-  self-registration only into a single-user workspace. Require invitations
-  for joining a brokerage; do not allow public brokerage workspace creation.
-  Use a high-entropy, single-use invitation token, persist only its hash, and
-  reject expired or revoked invitations. A seven-day invitation lifetime is a
-  proposal, not a PRD value. If the lead does not approve solo workspaces,
-  use brokerage invitation-only onboarding and explicitly defer independent
-  self-registration.
+- **Selected policy:** Public registration supports independent agents and brokerage owners creating a new workspace. Existing brokerage membership remains invitation-only. Invitation tokens must be high-entropy, single-use, stored hashed, and rejected when expired or revoked. Invitation lifetime and email delivery provider remain open implementation decisions.
 - **Trade-off:** The hybrid preserves a path for both target personas while
   keeping brokerage membership controlled, but creates separate onboarding
   paths and depends on a confirmed solo-workspace and ownership model.
-- **Lead/product-owner approval required:** **Yes.** Registration mode,
-  workspace launch types, and invitation lifetime affect product onboarding
-  and abuse controls.
+- **Decision status:** Registration mode and workspace onboarding direction were selected by the user on 2026-12-09 and recorded in `phase-0-product-confirmation.md`. Invitation lifetime, email provider, and detailed role permissions remain open.
 - **Dependencies and implementation impact:** Requires approved workspace
   types, inviter permissions, invitation recipient matching, and membership
   rules. Add invitation persistence and atomic acceptance/revocation behavior;

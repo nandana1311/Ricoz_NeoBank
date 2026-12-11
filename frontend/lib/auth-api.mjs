@@ -40,6 +40,8 @@ export function createAuthApi(client = apiClient) {
   }
 
   return {
+    async register(credentials) { return client.post('/auth/register', credentials); },
+    async verifyEmail(token) { return client.post('/auth/verify-email', { token }); },
     async login(credentials) {
       await client.post("/auth/login", credentials);
       try {

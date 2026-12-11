@@ -19,6 +19,8 @@ const { createRequireSession } = require('../../middleware/require-session');
 const {
   authenticateCredentials,
 } = require('../../services/authentication.service');
+const { createRegistrationService } = require('../../services/registration.service');
+const { sendVerificationEmail } = require('../../services/verification-email-delivery.service');
 const {
   createEmailVerificationService,
 } = require('../../services/email-verification.service');
@@ -134,6 +136,8 @@ function readRequestBody(body, expectedFields) {
 
 function createAuthRouter({
   emailVerificationService = createEmailVerificationService(),
+  registrationService = createRegistrationService({ initialStatus: 'active' }),
+  verificationEmailSender = sendVerificationEmail,
   passwordResetService = createPasswordResetService(),
   authenticationService = { authenticateCredentials },
   sessionService = createSessionService(),
@@ -202,6 +206,35 @@ function createAuthRouter({
   });
 
   const router = express.Router();
+
+  router.post('/register', async (req, res) => {
+    if (req.get('Origin') !== frontendOrigin) {
+      throw new ApiError(403, 'ORIGIN_NOT_ALLOWED', 'Request origin is not allowed.');
+    }
+    res.set('Cache-Control', 'no-store');
+    const { email, password } = readRequestBody(req.body, ['email', 'password']);
+    await enforceRateLimit(res, req, auditService, rateLimitService, 'registration-ip', clientIp(req), AUTH_RATE_LIMITS.registrationIp);
+    let normalizedEmail;
+    try { normalizedEmail = normalizeEmail(email); } catch (error) {
+      if (error instanceof TypeError) throw invalidRequest();
+      throw error;
+    }
+    try {
+      const created = await registrationService.registerUser({ email: normalizedEmail, password });
+      const verification = await emailVerificationService.issueEmailVerificationToken(
+        created.user.id, new Date(Date.now() + 24 * 60 * 60 * 1000),
+      );
+      await verificationEmailSender({
+        to: normalizedEmail,
+        verificationUrl: new URL(`/verify-email?token=${encodeURIComponent(verification.token)}`, frontendUrl).toString(),
+      });
+      await recordAuthenticationEvent(auditService, req, 'auth.registration_requested', { actorId: created.user.id });
+    } catch (error) {
+      if (!(error && error.code === 'REGISTRATION_FAILED')) throw error;
+      await recordAuthenticationEvent(auditService, req, 'auth.registration_duplicate_or_invalid', { reason: 'registration_rejected' });
+    }
+    return sendSuccess(res, { message: 'If the details can be registered, a verification email will be sent. Check your inbox to continue.' }, { statusCode: 202 });
+  });
 
   router.post('/login', async (req, res) => {
     if (req.get('Origin') !== frontendOrigin) {
