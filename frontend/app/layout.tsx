@@ -6,7 +6,7 @@ import { WorkspaceProvider } from "@/components/workspace-provider";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Ricoz NeoBank | Real estate finance workspace",
+  title: "FINBANK | Real estate finance workspace",
   description:
     "A clearer view of deals and financial workflows for India's real estate professionals.",
 };
