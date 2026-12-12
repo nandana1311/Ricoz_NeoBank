@@ -77,6 +77,13 @@ a {
   text-decoration: none;
 }
 
+.brand-wordmark {
+  font-family: "P22 Shibumi Regular", "Aptos", "Segoe UI", sans-serif;
+  font-size: 1.22em;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
 .brand-mark {
   display: grid;
   width: 34px;
