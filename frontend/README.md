@@ -1,4 +1,4 @@
-# Ricoz frontend
+# FINBANK frontend
 
 The frontend is a Next.js App Router application using TypeScript. It uses the
 existing pinned Next.js 16.4.6 and React 19.3.0 versions. No authentication
