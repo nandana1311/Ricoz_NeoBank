@@ -113,6 +113,19 @@ function getApiBaseUrl(baseUrl) {
   return url.toString();
 }
 
+function resolveDefaultBaseUrl() {
+  if (
+    typeof globalThis.window !== "undefined" &&
+    globalThis.window.location &&
+    typeof globalThis.window.location.origin === "string" &&
+    /^https?:\/\//i.test(globalThis.window.location.origin)
+  ) {
+    return globalThis.window.location.origin;
+  }
+
+  return API_BASE_URL;
+}
+
 /**
  * @param {{
  *   baseUrl?: string,
@@ -121,11 +134,12 @@ function getApiBaseUrl(baseUrl) {
  * }} [options]
  */
 export function createApiClient({
-  baseUrl = API_BASE_URL,
+  baseUrl,
   fetchImpl = globalThis.fetch,
   csrfTokenReader = readBrowserCsrfToken,
 } = {}) {
-  const apiBaseUrl = getApiBaseUrl(baseUrl);
+  const explicitApiBaseUrl =
+    baseUrl !== undefined ? getApiBaseUrl(baseUrl) : null;
   if (typeof fetchImpl !== "function") {
     throw new TypeError("A fetch implementation is required.");
   }
@@ -146,6 +160,8 @@ export function createApiClient({
         throw new TypeError("An API endpoint path is required.");
       }
 
+      const apiBaseUrl =
+        explicitApiBaseUrl ?? getApiBaseUrl(resolveDefaultBaseUrl());
       const endpoint = path.replace(/^\/+/, "");
       const method = (options.method || "GET").toUpperCase();
       const headers = new Headers(options.headers);

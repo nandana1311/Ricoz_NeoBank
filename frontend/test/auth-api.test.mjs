@@ -206,3 +206,32 @@ test("public demo session uses the dedicated demo endpoint without credentials",
   await authApi.startDemoSession();
   assert.deepEqual(calls, [{ path: "/auth/demo", body: {} }]);
 });
+
+test("public demo session propagates 503 DEMO_NOT_CONFIGURED for unavailable state handling", async () => {
+  const client = createApiClient({
+    baseUrl: "http://localhost:5000",
+    fetchImpl: async () =>
+      new Response(
+        JSON.stringify({
+          data: null,
+          meta: { requestId: "request-demo-503" },
+          error: {
+            code: "DEMO_NOT_CONFIGURED",
+            message: "The demo is not configured.",
+          },
+        }),
+        {
+          headers: { "Content-Type": "application/json" },
+          status: 503,
+        },
+      ),
+  });
+  const authApi = createAuthApi(client);
+
+  await assert.rejects(authApi.startDemoSession(), (error) => {
+    assert.ok(error instanceof ApiClientError);
+    assert.equal(error.status, 503);
+    assert.equal(error.code, "DEMO_NOT_CONFIGURED");
+    return true;
+  });
+});

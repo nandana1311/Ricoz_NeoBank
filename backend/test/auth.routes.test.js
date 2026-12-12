@@ -841,3 +841,71 @@ test("public demo endpoint is unavailable unless explicitly enabled in productio
     assert.equal(response.status, 404);
   });
 });
+
+test("public demo endpoint rejects brokerage_owner and multi-membership demo accounts without issuing a session", async () => {
+  const demoUser = {
+    _id: "demo-user-123",
+    emailNormalized: "demo@example.com",
+    status: "active",
+    emailVerifiedAt: new Date("2026-12-01T10:00:00.000Z"),
+  };
+  let sessionsCreated = 0;
+
+  const ownerServices = {
+    ...makeServices({
+      createSession: async () => {
+        sessionsCreated += 1;
+        return { sessionSecret: SESSION_SECRET, csrfToken: CSRF_TOKEN };
+      },
+    }),
+    frontendUrl: PRODUCTION_FRONTEND_URL,
+    nodeEnv: "production",
+    demoModeEnabled: true,
+    demoUserEmail: "demo@example.com",
+    userModel: {
+      findOne: () => ({
+        select: async () => demoUser,
+      }),
+    },
+    membershipModel: {
+      findOne: (filter) => ({
+        select: async () =>
+          filter.role === "brokerage_admin"
+            ? null
+            : { _id: "owner-membership-123" },
+      }),
+      countDocuments: async () => 1,
+    },
+  };
+
+  await withServer(ownerServices, async (baseUrl) => {
+    const response = await postJson(baseUrl, "/demo", {}, PRODUCTION_FRONTEND_URL);
+    const body = await response.json();
+    assert.equal(response.status, 503);
+    assert.equal(body.error.code, "DEMO_NOT_CONFIGURED");
+    assert.equal(response.headers.getSetCookie().length, 0);
+  });
+
+  const multiMembershipServices = {
+    ...ownerServices,
+    membershipModel: {
+      findOne: (filter) => ({
+        select: async () =>
+          filter.role === "brokerage_admin"
+            ? { _id: "admin-membership-123" }
+            : null,
+      }),
+      countDocuments: async () => 2,
+    },
+  };
+
+  await withServer(multiMembershipServices, async (baseUrl) => {
+    const response = await postJson(baseUrl, "/demo", {}, PRODUCTION_FRONTEND_URL);
+    const body = await response.json();
+    assert.equal(response.status, 503);
+    assert.equal(body.error.code, "DEMO_NOT_CONFIGURED");
+    assert.equal(response.headers.getSetCookie().length, 0);
+  });
+
+  assert.equal(sessionsCreated, 0);
+});
