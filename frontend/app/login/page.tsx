@@ -63,7 +63,7 @@ export default function LoginPage() {
         <p className="eyebrow">Welcome back</p>
         <h1 id="login-title">Good work starts with a clear view.</h1>
         <p>
-          Sign in to your Ricoz account. Your workspace and deal tools are
+          Sign in to your FINBANK account. Your workspace and deal tools are
           being built as part of the MVP foundation.
         </p>
       </section>
@@ -79,7 +79,7 @@ export default function LoginPage() {
             <p>You are signed in as</p>
             <strong>{user.email}</strong>
             <p>
-              Your session is managed securely by Ricoz. Continue to your
+              Your session is managed securely by FINBANK. Continue to your
               workspace setup and selection.
             </p>
             <Link className="button button-primary" href="/">
@@ -151,7 +151,7 @@ export default function LoginPage() {
             </form>
 
             <p className="auth-card-footnote">
-              New to Ricoz? <Link href="/register">Create an account</Link>
+              New to FINBANK? <Link href="/register">Create an account</Link>
             </p>
           </>
         )}
