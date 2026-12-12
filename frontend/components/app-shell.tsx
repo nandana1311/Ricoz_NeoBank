@@ -24,7 +24,7 @@ export function AppShell({ children }: AppShellProps) {
       </header>
       <WorkspaceFrame>{children}</WorkspaceFrame>
       <footer className="site-footer">
-        <p>Ricoz Idea 33</p>
+        <p>Ricoz NeoBank</p>
         <p>India-first real estate finance workspace</p>
       </footer>
     </div>

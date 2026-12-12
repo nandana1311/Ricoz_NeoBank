@@ -1,15 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useAuth } from "@/components/auth-provider";
+import { OnboardingLanding } from "@/components/onboarding-landing";
 import { useWorkspace } from "@/components/workspace-provider";
-
-const productAreas = [
-  "Deals and commissions",
-  "Payments and expenses",
-  "Records and reporting",
-];
 
 function WorkspaceCreationForm({
   isCreating,
@@ -139,56 +133,7 @@ export function WorkspaceHome() {
   }
 
   if (status !== "authenticated") {
-    return (
-      <div className="landing-page">
-        <section className="landing-copy" aria-labelledby="landing-title">
-          <p className="eyebrow">A workspace for real estate professionals</p>
-          <h1 id="landing-title">
-            Keep the financial side of every deal in focus.
-          </h1>
-          <p className="landing-description">
-            Ricoz is being built to help Indian agents and brokerages organize
-            deal finances, commission expectations, payment events, and expenses
-            in one place.
-          </p>
-          <div className="landing-actions">
-            <Link className="button button-primary" href="/login">
-              Sign in
-              <span aria-hidden="true">&rarr;</span>
-            </Link>
-            <span className="availability-note">
-              Account registration is not available yet.
-            </span>
-          </div>
-        </section>
-        <aside className="foundation-card" aria-label="MVP product areas">
-          <div className="card-kicker">
-            <span className="status-dot" aria-hidden="true" />
-            Phase 1 foundation
-          </div>
-          <h2>Built around the work agents already do.</h2>
-          <p>
-            The product foundation is in progress. These areas describe the
-            intended MVP scope; they are not yet available as workflows.
-          </p>
-          <ul className="product-area-list">
-            {productAreas.map((area, index) => (
-              <li key={area}>
-                <span className="area-number">0{index + 1}</span>
-                <span>{area}</span>
-                <span className="area-arrow" aria-hidden="true">
-                  &rarr;
-                </span>
-              </li>
-            ))}
-          </ul>
-          <div className="card-footnote">
-            <span aria-hidden="true">IN</span>
-            <span>Designed for India&apos;s real estate market</span>
-          </div>
-        </aside>
-      </div>
-    );
+    return <OnboardingLanding />;
   }
 
   if (workspaceStatus === "idle" || workspaceStatus === "loading") {
