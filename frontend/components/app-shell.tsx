@@ -15,7 +15,7 @@ export function AppShell({ children }: AppShellProps) {
           <span className="brand-mark" aria-hidden="true">
             F
           </span>
-          <span className="brand-wordmark">FINBANK</span>
+          <span>FINBANK</span>
         </Link>
         <span className="header-context">
           Real estate finance, organized.
