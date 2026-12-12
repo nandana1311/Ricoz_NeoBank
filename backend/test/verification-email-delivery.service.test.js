@@ -142,7 +142,7 @@ test('production with email config performs real Resend delivery', async () => {
   assert.equal(capturedHeaders['Content-Type'], 'application/json');
   assert.equal(capturedBody.from, 'noreply@example.com');
   assert.deepEqual(capturedBody.to, [TO]);
-  assert.equal(capturedBody.subject, 'Verify your Ricoz account');
+  assert.equal(capturedBody.subject, 'Verify your FINBANK account');
   assert.match(capturedBody.html, /Verify your email address/);
   assert.equal(capturedBody.html.includes(URL), true);
 });
