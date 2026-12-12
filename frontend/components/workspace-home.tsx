@@ -178,7 +178,7 @@ export function WorkspaceHome() {
         </section>
         <section className="workspace-card" aria-labelledby="create-workspace-title">
           <div className="workspace-card-heading">
-            <span className="workspace-icon" aria-hidden="true">R</span>
+            <span className="workspace-icon" aria-hidden="true">F</span>
             <span className="card-kicker">Workspace setup</span>
           </div>
           <h2 id="create-workspace-title">Name your workspace</h2>
@@ -204,7 +204,7 @@ export function WorkspaceHome() {
           {selectedWorkspace?.name || "Choose a workspace"}
         </h1>
         <p>
-          Your workspace membership is checked by Ricoz whenever you open
+          Your workspace membership is checked by FINBANK whenever you open
           workspace data.
         </p>
         {selectedWorkspace && (
@@ -222,7 +222,7 @@ export function WorkspaceHome() {
 
       <section className="workspace-card" aria-labelledby="workspace-switch-title">
         <div className="workspace-card-heading">
-          <span className="workspace-icon" aria-hidden="true">R</span>
+          <span className="workspace-icon" aria-hidden="true">F</span>
           <span className="card-kicker">Workspace access</span>
         </div>
         <h2 id="workspace-switch-title">Select a workspace</h2>
