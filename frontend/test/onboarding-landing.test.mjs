@@ -43,3 +43,19 @@ test("onboarding landing content covers features, 3-step journey, and honest cap
   assert.ok(payoutsPillar);
   assert.equal(payoutsPillar.status, "Next release");
 });
+
+
+test("root route is always public and the existing workspace home remains available separately", () => {
+  const rootPage = fs.readFileSync(
+    path.resolve(import.meta.dirname, "../app/page.tsx"),
+    "utf8",
+  );
+  const workspacePage = fs.readFileSync(
+    path.resolve(import.meta.dirname, "../app/workspace/page.tsx"),
+    "utf8",
+  );
+
+  assert.match(rootPage, /OnboardingLanding/);
+  assert.doesNotMatch(rootPage, /WorkspaceHome/);
+  assert.match(workspacePage, /WorkspaceHome/);
+});
