@@ -59,7 +59,7 @@ export const ONBOARDING_STEPS = Object.freeze([
     step: "01",
     title: "Create your account",
     description:
-      "Register with your work email and a strong password to start your Ricoz onboarding.",
+      "Register with your work email and a strong password to start your FINBANK onboarding.",
   }),
   Object.freeze({
     step: "02",
