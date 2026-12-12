@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useAuth } from "@/components/auth-provider";
 
 export function AuthHeader() {
+  const pathname = usePathname();
   const {
     status,
     user,
@@ -13,6 +15,21 @@ export function AuthHeader() {
     restoreSession,
     signOut,
   } = useAuth();
+
+  if (pathname === "/") {
+    if (status === "authenticated") {
+      return (
+        <Link className="header-action" href="/workspace">
+          Open workspace
+        </Link>
+      );
+    }
+    return (
+      <Link className="header-action" href="/login">
+        Sign in
+      </Link>
+    );
+  }
 
   if (status === "checking") {
     return (
@@ -48,14 +65,19 @@ export function AuthHeader() {
             {logoutError}
           </span>
         )}
-        {process.env.NEXT_PUBLIC_DEMO_MODE !== "true" && <button
-          className="header-action"
-          disabled={isSigningOut}
-          onClick={() => void signOut()}
-          type="button"
-        >
-          {isSigningOut ? "Signing out…" : "Sign out"}
-        </button>}
+        {process.env.NEXT_PUBLIC_DEMO_MODE !== "true" && (
+          <button
+            className="header-action"
+            disabled={isSigningOut}
+            onClick={() => void signOut()}
+            type="button"
+          >
+            {isSigningOut ? "Signing out…" : "Sign out"}
+          </button>
+        )}
+        <Link className="header-action" href="/workspace">
+          Workspace
+        </Link>
       </div>
     );
   }
