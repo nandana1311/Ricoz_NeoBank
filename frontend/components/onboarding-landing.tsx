@@ -13,7 +13,7 @@ export function OnboardingLanding() {
     <div className="onboarding-landing">
       <section className="landing-page" aria-labelledby="landing-title">
         <div className="landing-copy">
-          <p className="eyebrow">Ricoz NeoBank · India-first real estate finance</p>
+          <p className="eyebrow">FINBANK · India-first real estate finance</p>
           <h1 id="landing-title">
             Organize every deal and brokerage workspace with clarity.
           </h1>
@@ -46,7 +46,7 @@ export function OnboardingLanding() {
         <aside className="foundation-card" aria-label="Workspace capabilities">
           <div className="card-kicker">
             <span className="status-dot" aria-hidden="true" />
-            Ricoz NeoBank Workspace
+            FINBANK Workspace
           </div>
           <h2>Built around the workflows brokerages rely on.</h2>
           <p>
@@ -82,7 +82,7 @@ export function OnboardingLanding() {
         aria-labelledby="features-heading"
       >
         <div className="landing-section-header">
-          <p className="eyebrow">Why Ricoz NeoBank</p>
+          <p className="eyebrow">Why FINBANK</p>
           <h2 id="features-heading">
             Operational control for agents, finance teams, and brokerage owners.
           </h2>
@@ -135,7 +135,7 @@ export function OnboardingLanding() {
             Ready to set up your brokerage workspace?
           </h2>
           <p>
-            Create a verified Ricoz NeoBank account to launch your workspace, or
+            Create a verified FINBANK account to launch your workspace, or
             sign in if your account is already active.
           </p>
         </div>
