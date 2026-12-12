@@ -36,8 +36,8 @@ async function sendVerificationEmail({ to, verificationUrl, fetchImpl = fetch })
     body: JSON.stringify({
       from,
       to: [to],
-      subject: 'Verify your Ricoz account',
-      html: `<p>Welcome to Ricoz.</p><p><a href="${verificationUrl}">Verify your email address</a></p><p>This link expires in 24 hours. If you did not request this, you can ignore this email.</p>`,
+      subject: 'Verify your FINBANK account',
+      html: `<p>Welcome to FINBANK.</p><p><a href="${verificationUrl}">Verify your email address</a></p><p>This link expires in 24 hours. If you did not request this, you can ignore this email.</p>`,
     }),
   });
   if (!response.ok) {
