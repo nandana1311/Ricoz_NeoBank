@@ -1,5 +1,5 @@
-import { WorkspaceHome } from "@/components/workspace-home";
+import { OnboardingLanding } from "@/components/onboarding-landing";
 
 export default function Home() {
-  return <WorkspaceHome />;
+  return <OnboardingLanding />;
 }
