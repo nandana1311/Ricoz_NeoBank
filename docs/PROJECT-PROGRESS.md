@@ -6,6 +6,18 @@
 documents. This tracker records implementation evidence separately from
 product scope and proposals.
 
+## Latest Task Details — Product Readiness Review and Payment API Contract — 2026-12-09
+
+**Status:** Added an evidence-based product-readiness review and aligned the OpenAPI contract with the existing backend payment-event routes. This is documentation/API-contract work only; no runtime application code or product policy was changed.
+
+- Added `docs/PRODUCT-READINESS-ROADMAP.md` with the PRD-to-implementation assessment, prioritized delivery plan, product-owner decision gates, release gates, and explicit verification limits.
+- Corrected the payment capability assessment: payment-event model/service/routes already exist for workspace-scoped receipt recording/listing against confirmed commission arrangements. The backend supports INR decimal amounts, outstanding-balance checks, idempotency, transaction-wrapped writes and audit events. This is recordkeeping only, not payment initiation, money custody or payouts.
+- Updated `backend/openapi/openapi.yaml` to describe the existing nested payment POST/GET endpoints, permission requirements, request/response schemas and relevant error codes. The payment frontend, outstanding-balance endpoint, expense workflow and document/receipt lifecycle remain incomplete.
+- No registration, invitation, role matrix, record-scope, email-provider, tax, commission deduction or other open product-owner decision was guessed or implemented.
+- **Verification:** GitHub compare confirms this feature branch is three commits ahead of `master` and zero commits behind at this snapshot. The OpenAPI YAML was edited against the existing route/service contract but has not yet been parser-validated. Application tests, lint, type-check, browser tests, MongoDB integration tests and production checks were not run in this review environment. No completion percentage is claimed.
+- **Files added:** `docs/PRODUCT-READINESS-ROADMAP.md`.
+- **Files modified:** `backend/openapi/openapi.yaml`, `docs/PRODUCT-READINESS-ROADMAP.md`.
+
 ## Latest Status Summary
 
 - The backend has an Express/Mongoose foundation, health endpoint, API
