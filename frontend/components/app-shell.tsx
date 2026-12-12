@@ -11,11 +11,11 @@ export function AppShell({ children }: AppShellProps) {
   return (
     <div className="app-shell">
       <header className="site-header">
-        <Link className="brand" href="/" aria-label="Ricoz home">
+        <Link className="brand" href="/" aria-label="FINBANK home">
           <span className="brand-mark" aria-hidden="true">
             R
           </span>
-          <span>ricoz</span>
+          <span>FINBANK</span>
         </Link>
         <span className="header-context">
           Real estate finance, organized.
@@ -24,7 +24,7 @@ export function AppShell({ children }: AppShellProps) {
       </header>
       <WorkspaceFrame>{children}</WorkspaceFrame>
       <footer className="site-footer">
-        <p>Ricoz NeoBank</p>
+        <p>FINBANK</p>
         <p>India-first real estate finance workspace</p>
       </footer>
     </div>
