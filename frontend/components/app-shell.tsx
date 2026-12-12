@@ -13,7 +13,7 @@ export function AppShell({ children }: AppShellProps) {
       <header className="site-header">
         <Link className="brand" href="/" aria-label="FINBANK home">
           <span className="brand-mark" aria-hidden="true">
-            R
+            F
           </span>
           <span>FINBANK</span>
         </Link>
